@@ -198,7 +198,7 @@ def _derau_otomatis(jalur: list[dict], sd_derau: float | None) -> float:
 
 def kalibrasi_per_jalur(jalur: list[dict],
                         n_resp: int = 250,
-                        item_per: int = 4,
+                        item_per: int | dict[str, int] = 4,
                         skala: int = 5,
                         korelasi_x: float = 0.2,
                         alpha_rentang: tuple[float, float] = (0.72, 0.90),

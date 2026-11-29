@@ -186,7 +186,7 @@ def bangun_berurutan(jalur: list[dict],
 
 def turunkan_item(nilai: dict[str, np.ndarray],
                   alpha: dict[str, float],
-                  item_per: int = 4,
+                  item_per: int | dict[str, int] = 4,
                   skala: int = 5,
                   seed: int = 42) -> dict:
     """Ubah skor konstruk menjadi item kuesioner Likert.
@@ -194,15 +194,23 @@ def turunkan_item(nilai: dict[str, np.ndarray],
     PENTING: TIDAK boleh menstandardisasi tiap kolom item setelah derau
     ditambahkan — itu mengecilkan sinyal dan merusak koefisien.
     Yang dilakukan hanya menyamakan SKALA global, lalu dibulatkan ke Likert.
+
+    item_per boleh int (sama untuk semua konstruk, perilaku lama) atau
+    dict {nama_konstruk: jumlah_butir} — dipakai halaman Buat Data sejak
+    29Nov26 supaya tiap variabel bisa punya jumlah pertanyaan berbeda
+    (mis. X 6 butir, M 6 butir, Y 5 butir). Kunci yang hilang = 3.
     """
     rng = np.random.default_rng(seed + 1000)
     item, muat_dipakai = {}, {}
     for nm, z in nilai.items():
+        k = (item_per.get(nm, 3) if isinstance(item_per, dict)
+             else item_per)
+        k = max(2, min(15, int(k) if k else 3))
         a = float(alpha.get(nm, 0.85))
-        muat = _alpha_ke_muat(a, item_per)
+        muat = _alpha_ke_muat(a, k)
         sisa = math.sqrt(max(1e-9, 1 - muat ** 2))
-        mat = np.zeros((len(z), item_per))
-        for j in range(item_per):
+        mat = np.zeros((len(z), k))
+        for j in range(k):
             mat[:, j] = muat * z + sisa * rng.normal(0, 1, len(z))
         # ⚠ JANGAN bagi dengan SD mat (akar putaran ke-5 & 16, terukur).
         # Membagi SEMUA kolom dengan satu SD = mengubah skala Y -> koefisien
@@ -343,7 +351,7 @@ def sk_mediasi_dimoderasi(x: str, z: str, a: float, b: float, b_int: float,
 # PEMBANGUN LENGKAP DARI SPEK
 # ─────────────────────────────────────────────────────────────────────────────
 
-def bangun_dari_spek(spek, n_resp: int = 187, item_per: int = 4, skala: int = 5,
+def bangun_dari_spek(spek, n_resp: int = 187, item_per: int | dict[str, int] = 4, skala: int = 5,
                      korelasi_x: float = 0.2,
                      alpha_rentang: tuple[float, float] = (0.72, 0.90),
                      koreksi_atenuasi: bool = True,

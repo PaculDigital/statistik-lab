@@ -47,6 +47,84 @@
   <div class="langkah-item"><span class="langkah-nomor">5</span><span class="langkah-teks">Buat &amp; unduh</span></div>
 </div>
 
+{# ══ MODE PENELITIAN — 3 kartu (rekonstruksi dari produksi, 29Nov26) ══
+   Satu kartu untuk Skripsi/Tesis (keduanya data bersih standar — TIDAK
+   ADA mode tesis terpisah; itu yang ditanyakan Bos 29Nov26). Disertasi
+   dan Scopus menampilkan panel addon di bawah. Pilihan ini TIDAK mengubah
+   mesin hitung — hanya menambah (atau tidak menambah) "rasa lapangan"
+   ke data unduhan: kolom demografi, butir reverse-code, responden
+   outlier, dan (Scopus saja) quality gate. #}
+<div id="mode-penelitian" style="margin-bottom:24px">
+  <p class="samar" style="font-size:13px;margin:0 0 10px">{{ ikon('compass', 13) }} Data ini untuk apa?</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+    <button type="button" class="kartu mode-card aktif" data-mode="skripsi" style="cursor:pointer;text-align:left;border:2px solid var(--utama);transition:all .2s">
+      <div style="font-size:24px;margin-bottom:6px">📚</div>
+      <strong>Skripsi / Tesis</strong>
+      <p class="samar" style="font-size:12px;margin:4px 0 0">Cepat, standar kampus</p>
+    </button>
+    <button type="button" class="kartu mode-card" data-mode="disertasi" style="cursor:pointer;text-align:left;border:2px solid transparent;transition:all .2s">
+      <div style="font-size:24px;margin-bottom:6px">🎓</div>
+      <strong>Disertasi / S3</strong>
+      <p class="samar" style="font-size:12px;margin:4px 0 0">Lengkap, realistis</p>
+    </button>
+    <button type="button" class="kartu mode-card" data-mode="scopus" style="cursor:pointer;text-align:left;border:2px solid transparent;transition:all .2s">
+      <div style="font-size:24px;margin-bottom:6px">🏆</div>
+      <strong>Jurnal Scopus</strong>
+      <p class="samar" style="font-size:12px;margin:4px 0 0">Ketat, publikasi internasional</p>
+    </button>
+  </div>
+</div>
+
+<div id="addon-panel" class="kartu sembunyi" style="margin-bottom:20px;border-left:3px solid var(--utama)">
+  <span class="eyebrow">{{ ikon('puzzle', 13) }} Opsi lanjutan <span id="addon-mode-label" class="samar"></span></span>
+
+  <div class="medan addon-disertasi addon-scopus" style="margin-top:12px">
+    <label>{{ ikon('user', 14) }} Kolom demografi responden
+      <span class="petunjuk">usia, gender, pendidikan — otomatis ditambahkan</span></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+      <label style="font-size:13px;display:flex;align-items:center;gap:4px">
+        <input type="checkbox" class="addon-demografi" value="usia" checked> Usia</label>
+      <label style="font-size:13px;display:flex;align-items:center;gap:4px">
+        <input type="checkbox" class="addon-demografi" value="gender" checked> Gender</label>
+      <label style="font-size:13px;display:flex;align-items:center;gap:4px">
+        <input type="checkbox" class="addon-demografi" value="pendidikan" checked> Pendidikan</label>
+      <label style="font-size:13px;display:flex;align-items:center;gap:4px">
+        <input type="checkbox" class="addon-demografi" value="pekerjaan"> Pekerjaan</label>
+    </div>
+  </div>
+
+  <div class="medan addon-disertasi addon-scopus" style="margin-top:12px">
+    <label>{{ ikon('refresh-cw', 14) }} Reverse-coded items
+      <span class="petunjuk">beberapa butir dibalik arahnya — seperti kuesioner asli</span></label>
+    <select id="addon-reverse" style="margin-top:6px;padding:6px 10px;border:1px solid var(--garis);border-radius:6px;font-size:13px">
+      <option value="0">Tidak ada</option>
+      <option value="15">~15% butir (sedikit)</option>
+      <option value="30" selected>~30% butir (standar)</option>
+      <option value="50">~50% butir (banyak)</option>
+    </select>
+  </div>
+
+  <div class="medan addon-disertasi addon-scopus" style="margin-top:12px">
+    <label>{{ ikon('alert-triangle', 14) }} Outlier / jawaban aneh
+      <span class="petunjuk">responden yang jawab asal-asalan — realistis</span></label>
+    <select id="addon-outlier" style="margin-top:6px;padding:6px 10px;border:1px solid var(--garis);border-radius:6px;font-size:13px">
+      <option value="0">Tidak ada</option>
+      <option value="3" selected>~3% (normal)</option>
+      <option value="7">~7% (lapangan sulit)</option>
+      <option value="12">~12% (data kotor)</option>
+    </select>
+  </div>
+
+  <div class="medan addon-scopus" style="margin-top:12px">
+    <label>{{ ikon('shield-check', 14) }} Quality gate ketat
+      <span class="petunjuk">data dicek: normalitas, multikolinearitas, reliabilitas minimum</span></label>
+    <div style="margin-top:6px;font-size:13px;color:var(--teks-samar)">
+      ✅ VIF &lt; 10 &nbsp; ✅ Cronbach α ≥ 0.70 &nbsp; ✅ Shapiro-Wilk p &gt; 0.05<br>
+      <em>Data yang gagal gate akan ditandai merah di hasil.</em>
+    </div>
+  </div>
+</div>
+
 <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:20px;align-items:start">
 
   <!-- ══ PANEL SETELAN ══ -->
@@ -166,6 +244,39 @@
         </label>
 
         <p class="samar" id="cara-ringkas" style="margin:8px 0 0"></p>
+      </div>
+    </div>
+
+    <!-- ══ SATU TABEL BUTIR (29Nov26 — perintah Bos: SATU tabel saja) ══
+         Menggantikan DUA tabel lama produksi (tabel klasik dan tabel jalur)
+         yang judulnya sama persis tapi isinya beda — itulah yang
+         membingungkan ("X yang bawah itu apa?").
+         Baris dibangun JS (bangunTabelSatu): X1, X2, X3 + tombol Tambah X
+         sampai X8; baris M/Z hanya muncul di mode jalur; Y selalu ada.
+         ⚠️ POSISI: di LUAR #medan-x supaya tetap tampil saat mode jalur
+         aktif (terapkanPanelJalur menyembunyikan #medan-x).
+         Arti angka: 0 = variabel tidak dipakai, kosong = pakai default 3,
+         2–15 = jumlah pertanyaan. Di mode jalur, X2/X3 default 0 karena
+         mediasi/moderasi hanya punya satu X. -->
+    <div class="medan" id="blok-butir-satu" style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--garis)">
+      <label>{{ ikon('clipboard-list', 14) }} Jumlah pertanyaan per variabel
+        <span class="petunjuk">satu tabel untuk semua model</span></label>
+      <p class="samar" style="font-size:12.5px;margin:6px 0 8px">
+        Isi berbeda tiap variabel sesuai kuesioner asli.
+        <strong>0 = variabel tidak dipakai</strong>, kosong = pakai default 3,
+        2–15 = jumlah pertanyaan.</p>
+      <table id="tabel-satu" style="width:100%;border-collapse:collapse;margin-top:8px;font-size:13px">
+        <thead>
+          <tr style="border-bottom:1px solid var(--garis)">
+            <th style="text-align:left;padding:4px 6px">Variabel</th>
+            <th style="text-align:center;padding:4px 6px;width:90px">Jml. Pertanyaan</th>
+          </tr>
+        </thead>
+        <tbody id="tabel-satu-body"></tbody>
+      </table>
+      <div style="margin-top:8px">
+        <button class="tb tb-kecil tb-sekunder" id="butir-tambah-x" type="button">+ Tambah X</button>
+        <span class="samar" id="butir-tambah-ket" style="font-size:12px;margin-left:8px"></span>
       </div>
     </div>
 
@@ -409,6 +520,15 @@ window.BEDA_MAKS = {{ beda_maks | default(1.50) }};
 const el = id => document.getElementById(id);
 let JUMLAH_X = 3, MODE = 'presisi';
 
+// State model jalur — dideklarasikan di ATAS supaya fungsi yang dipanggil
+// saat muat (segarkan -> bangunTabelSatu) tidak kena TDZ "Cannot access
+// 'JALUR_AKTIF' before initialization" (cacat 29Nov26: deklarasi let-nya
+// dulu baru muncul di tengah skrip, sedangkan el('n').dispatchEvent('input')
+// sudah memanggil segarkan() lebih dulu).
+let JALUR_AKTIF = null;   // 'mediasi' | 'moderasi' | null
+const JALUR_NILAI = {};   // key jalur -> koefisien
+const JALUR_NAMA = {};    // key peran  -> nama variabel
+
 // Nama variabel: bisa diubah user. Bawaan X1..X8, tapi BOS bisa menulis
 // "Tingkat Edukasi" dsb. Nama ini dipakai di tabel, hasil, dan berkas unduhan.
 const NAMA = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8'];
@@ -421,6 +541,108 @@ const SARAN = [
   'Literasi Digital', 'Disiplin Kerja', 'Kepercayaan', 'Kinerja',
   'Sikap', 'Norma Subjektif', 'Kontrol Perilaku', 'Minat',
 ];
+
+/* ══ MODE PENELITIAN — 3 kartu visual (rekonstruksi dari produksi, 29Nov26)
+   Skripsi/Tesis = data bersih standar (addon TIDAK dikirim). Disertasi/S3
+   dan Jurnal Scopus = panel addon (demografi, reverse-code, outlier;
+   Scopus tambah quality gate). Pilihan ini TIDAK mengubah mesin hitung —
+   hanya mengotori data UNDUHAN supaya realistis; koefisien & pratinjau
+   yang tampil tetap dari data bersih (terukur di probe produksi).
+   ⚠️ PERBAIKAN atas produksi: pemilih `.addon-scopus` di produksi ikut
+   menyembunyikan field BERSAMA di mode Disertasi (field itu punya dua
+   kelas). Di sini hanya field khusus Scopus yang disembunyikan. */
+window.MODE_PENELITIAN = 'skripsi';  // default
+document.querySelectorAll('.mode-card').forEach(card => {
+  card.addEventListener('click', () => {
+    const mode = card.dataset.mode;
+    window.MODE_PENELITIAN = mode;
+    // Update visual kartu
+    document.querySelectorAll('.mode-card').forEach(c => {
+      c.classList.remove('aktif');
+      c.style.borderColor = 'transparent';
+    });
+    card.classList.add('aktif');
+    card.style.borderColor = 'var(--utama)';
+    // Tampilkan/sembunyikan panel addon
+    const panel = el('addon-panel');
+    const label = el('addon-mode-label');
+    if (mode === 'skripsi') {
+      panel.classList.add('sembunyi');
+    } else {
+      panel.classList.remove('sembunyi');
+      label.textContent = mode === 'disertasi' ? '(Disertasi / S3)' : '(Jurnal Scopus)';
+      // Field bersama (demografi/reverse/outlier) tampil di keduanya;
+      // field khusus Scopus (quality gate) hanya di Scopus.
+      panel.querySelectorAll('.addon-disertasi').forEach(d => {
+        d.style.display = (mode === 'disertasi' || mode === 'scopus') ? '' : 'none';
+      });
+      panel.querySelectorAll('.addon-scopus:not(.addon-disertasi)').forEach(d => {
+        d.style.display = mode === 'scopus' ? '' : 'none';
+      });
+    }
+  });
+});
+
+// Kumpulkan addon settings saat buat data
+function kumpulkanAddon() {
+  const mode = window.MODE_PENELITIAN || 'skripsi';
+  if (mode === 'skripsi') return null;
+  const demografi = [];
+  document.querySelectorAll('.addon-demografi:checked').forEach(cb => demografi.push(cb.value));
+  return {
+    mode: mode,
+    demografi: demografi.length ? demografi : null,
+    reverse_pct: parseInt(el('addon-reverse')?.value || '0', 10),
+    outlier_pct: parseInt(el('addon-outlier')?.value || '0', 10),
+    quality_gate: mode === 'scopus',
+  };
+}
+
+// FIX 9Nov26: Render info addon mode penelitian di hasil
+function _renderAddonInfo(d) {
+  const mode = d._addon_mode;
+  if (!mode || mode === 'skripsi') return '';
+  let html = '<div class="kartu" style="margin-top:16px;border-left:3px solid var(--utama)">';
+  const label = mode === 'disertasi' ? '🎓 Disertasi / S3' : '🏆 Jurnal Scopus';
+  html += '<span class="eyebrow">' + label + ' — Addon aktif<\/span>';
+  // Demografi
+  if (d._addon_demografi && d._addon_demografi.length) {
+    html += '<p style="font-size:13px;margin:8px 0 0">✅ Kolom demografi ditambahkan: <strong>' +
+            aman(d._addon_demografi.join(', ')) + '<\/strong><\/p>';
+  }
+  // Reverse
+  if (d._reverse_cols && d._reverse_cols.length) {
+    html += '<p style="font-size:13px;margin:4px 0 0">🔄 ' + d._reverse_cols.length +
+            ' butir di-reverse-code: <span class="samar">' +
+            aman(d._reverse_cols.slice(0, 5).join(', ')) +
+            (d._reverse_cols.length > 5 ? '…' : '') + '<\/span><\/p>';
+  }
+  // Outlier
+  if (d._outlier_idx && d._outlier_idx.length) {
+    html += '<p style="font-size:13px;margin:4px 0 0">⚠️ ' + d._outlier_idx.length +
+            ' responden outlier (jawaban acak)<\/p>';
+  }
+  // Quality gate
+  if (d._quality_gate) {
+    const qg = d._quality_gate;
+    const semuaOk = qg.semua_lulus;
+    html += '<div style="margin-top:10px;padding:10px;border-radius:8px;background:' +
+            (semuaOk ? '#e8f5e9' : '#fce4ec') + '">';
+    html += '<strong>' + (semuaOk ? '✅ Quality Gate LULUS' : '❌ Quality Gate GAGAL') + '<\/strong>';
+    if (qg.gates && qg.gates.length) {
+      html += '<table style="width:100%;font-size:12px;margin-top:6px;border-collapse:collapse">';
+      qg.gates.forEach(g => {
+        html += '<tr><td style="padding:2px 4px">' + g.status + ' ' + aman(g.test) + '<\/td>';
+        html += '<td class="angka" style="padding:2px 4px">' + g.nilai + '<\/td>';
+        html += '<td class="samar" style="padding:2px 4px">(batas: ' + aman(g.batas) + ')<\/td><\/tr>';
+      });
+      html += '<\/table>';
+    }
+    html += '<\/div>';
+  }
+  html += '<\/div>';
+  return html;
+}
 
 /* ── ambang signifikansi: β minimum agar p < 0,05 ───────────────────── */
 function betaMinimum(n) {
@@ -519,6 +741,150 @@ function bangunTabel() {
   // Yang memanggil bangunTabel() WAJIB yang mengurus segarkan() sesudahnya.
   // Pendengar event di bawah ini sudah memanggil keduanya dengan benar.
   // ═══════════════════════════════════════════════════════════════════════
+
+  // Perbarui label tabel butir per variabel (nama bisa berubah kapan saja)
+  bangunTabelSatu();
+}
+
+/* ── SATU TABEL BUTIR (29Nov26 — perintah Bos) ───────────────────────────
+   Menggantikan DUA tabel lama produksi (klasik + jalur) yang judulnya sama
+   persis tapi isinya beda. SATU tabel ini dibaca KEDUA tombol "Buatkan data".
+   Baris: X1..X8 (+ tombol Tambah X, mentok X8), M/Z hanya di mode jalur,
+   Y selalu ada. Arti angka: 0 = variabel tidak dipakai, kosong = default 3,
+   2–15 = jumlah pertanyaan. Di mode jalur, X2/X3 default 0 (mediasi dan
+   moderasi hanya punya satu X).
+   ⚠️ AMAN dari lingkaran segarkan↔bangunTabel: fungsi ini TIDAK memanggil
+   segarkan() maupun bangunTabel(), jadi boleh dipanggil dari keduanya. */
+let BUTIR = {};   // kunci -> nilai mentah ('' = kosong = default 3)
+const _KODE_JALUR_TABEL = {x: 'X', m: 'M', m1: 'M1', m2: 'M2',
+                           z: 'Z', z1: 'Z1', z2: 'Z2', y: 'Y'};
+
+function _barisButir(nama, kode, kunci, nilai) {
+  const isi = (nilai === undefined || nilai === null) ? '' : nilai;
+  return `<tr style="border-bottom:1px solid var(--garis)">
+    <td style="padding:6px"><strong>${aman(nama)}<\/strong> <span class="samar">(${kode})<\/span><\/td>
+    <td style="text-align:center;padding:6px">
+      <input type="number" class="butir-satu-input" data-var="${kunci}"
+             min="0" max="15" step="1" value="${isi}" placeholder="3"
+             style="width:70px;padding:5px;font-size:14px;text-align:center;min-height:38px"
+             aria-label="Jumlah butir ${aman(nama)}">
+    <\/td><\/tr>`;
+}
+
+function bangunTabelSatu() {
+  const tbody = el('tabel-satu-body');
+  if (!tbody) return;
+  // Jangan bangun ulang selagi user sedang mengetik di tabel — ketikannya
+  // akan hilang (input dibuat ulang). Dibangun lagi di segarkan berikutnya.
+  const aktif = document.activeElement;
+  if (aktif && aktif.classList && aktif.classList.contains('butir-satu-input')) return;
+  const jalur = !!JALUR_AKTIF;
+  const cfg = jalur ? (JALUR_UI[JALUR_AKTIF] || {}) : null;
+  const nX = jalur ? 3 : JUMLAH_X;
+  let html = '';
+  for (let i = 1; i <= nX; i++) {
+    const kunci = 'X' + i;
+    const nama = jalur
+      ? (i === 1 ? ((JALUR_NAMA.x || '').trim() || 'X') : kunci)
+      : (NAMA[i - 1] || kunci);
+    let nilai = BUTIR[kunci];
+    if (nilai === undefined && jalur && i > 1) nilai = 0;
+    html += _barisButir(nama, kunci, kunci, nilai);
+  }
+  if (jalur && cfg && cfg.names) {
+    cfg.names.forEach(q => {
+      if (q.key === 'x' || q.key === 'y') return;
+      const kode = _KODE_JALUR_TABEL[q.key.toLowerCase()] || q.key.toUpperCase();
+      const nama = (JALUR_NAMA[q.key] || '').trim() || q.def;
+      html += _barisButir(nama, kode, q.key, BUTIR[q.key]);
+    });
+  }
+  const namaY = jalur ? ((JALUR_NAMA.y || '').trim() || 'Y') : 'Y';
+  html += _barisButir(namaY, 'Y', 'y', BUTIR.y);
+  tbody.innerHTML = html;
+  // Tombol Tambah X: hanya di mode klasik, mentok X8
+  const tmb = el('butir-tambah-x');
+  const ket = el('butir-tambah-ket');
+  if (tmb) {
+    tmb.style.display = jalur ? 'none' : '';
+    tmb.disabled = JUMLAH_X >= 8;
+    if (ket) ket.textContent = jalur ? '' : (JUMLAH_X >= 8 ? 'Sudah mentok di X8.' : '');
+  }
+  // Simpan nilai + jepit 0–15
+  tbody.querySelectorAll('.butir-satu-input').forEach(inp => {
+    inp.addEventListener('change', () => {
+      let v = parseInt(inp.value, 10);
+      if (inp.value === '' || isNaN(v)) { inp.value = ''; BUTIR[inp.dataset.var] = ''; return; }
+      if (v < 0) v = 0;
+      if (v > 15) v = 15;
+      inp.value = String(v);
+      BUTIR[inp.dataset.var] = v;
+    });
+    inp.addEventListener('input', () => {
+      const v = parseInt(inp.value, 10);
+      inp.style.borderColor = (!isNaN(v) && (v < 0 || v > 15)) ? '#e74c3c' : 'var(--garis)';
+    });
+  });
+}
+
+// Baca satu kotak tabel: null = kosong (default 3), 0–15 = angka, null juga
+// kalau barisnya sedang tidak tampil.
+function _nilaiButir(kunci) {
+  const inp = document.querySelector('.butir-satu-input[data-var="' + kunci + '"]');
+  if (!inp) return null;
+  if (inp.value === '' || inp.value === null) return null;
+  const v = parseInt(inp.value, 10);
+  if (isNaN(v)) return null;
+  return Math.max(0, Math.min(15, v));
+}
+
+// Kumpulkan SATU tabel -> paket untuk endpoint klasik.
+// X yang 0 DIBUANG, sisanya DINOMORI ULANG (X1..Xk) beserta β dan namanya.
+function paketKlasik() {
+  const pakai = [];
+  for (let i = 1; i <= JUMLAH_X; i++) {
+    const v = _nilaiButir('X' + i);
+    if (v === 0) continue;  // 0 = tidak dipakai
+    pakai.push({asal: i, butir: v === null ? 3 : v});
+  }
+  if (!pakai.length) return {salah: 'Isi dulu jumlah pertanyaan untuk sedikitnya satu variabel X (isi 0 kalau memang tidak dipakai, tapi jangan semuanya 0).'};
+  const vY = _nilaiButir('y');
+  if (vY === 0) return {salah: 'Y wajib punya pertanyaan (isi 2–15, atau kosongkan untuk default 3).'};
+  const item_per = {};
+  pakai.forEach((p, k) => { item_per['X' + (k + 1)] = p.butir; });
+  item_per.Y = vY === null ? 3 : vY;
+  return {
+    x: pakai.length,
+    beta: pakai.map(p => BETA[p.asal - 1]),
+    nama_x: pakai.map(p => NAMA[p.asal - 1]),
+    item_per: item_per,
+  };
+}
+
+// Kumpulkan SATU tabel -> item_per untuk endpoint jalur.
+// Kunci klien huruf kecil (x/m/z/y) seperti produksi.
+function paketJalur() {
+  if (!JALUR_AKTIF) return null;
+  const cfg = JALUR_UI[JALUR_AKTIF] || {};
+  const item_per = {};
+  const vX = _nilaiButir('X1');
+  if (vX === 0) return {salah: 'X wajib punya pertanyaan (isi 2–15, atau kosongkan untuk default 3).'};
+  item_per.x = vX === null ? 3 : vX;
+  let salah = null;
+  (cfg.names || []).forEach(q => {
+    if (q.key === 'x' || q.key === 'y') return;
+    const v = _nilaiButir(q.key);
+    if (v === 0) {
+      salah = (JALUR_NAMA[q.key] || q.def) + ' wajib punya pertanyaan (isi 2–15, atau kosongkan untuk default 3).';
+      return;
+    }
+    item_per[q.key] = v === null ? 3 : v;
+  });
+  if (salah) return {salah: salah};
+  const vY = _nilaiButir('y');
+  if (vY === 0) return {salah: 'Y wajib punya pertanyaan (isi 2–15, atau kosongkan untuk default 3).'};
+  item_per.y = vY === null ? 3 : vY;
+  return {item_per: item_per};
 }
 
 function segarkan() {
@@ -605,7 +971,9 @@ function segarkan() {
   // Batas wajar: dengan banyak prediktor, total β yang terlalu besar membuat
   // koefisien mentok (tidak bisa dinaikkan lagi) → hasil tidak lagi persis.
   // 0,55 dipilih dari pengukuran: Σβ² = 0,55 → R² > 0,70 (terlalu bersih).
-  const batasBerat = 0.55;
+  // FIX 9Nov26: batas dinamis — makin banyak variabel, makin besar Σβ² yang wajar
+  // karena tiap β menyumbang sedikit. Rumus: 0.55 + 0.12*(k-1), maks 0.85.
+  const batasBerat = Math.min(0.55 + 0.12 * (JUMLAH_X - 1), 0.85);
   // totalKuadrat di atas SUDAH = Σβ² mentah — dipakai langsung.
 
   if (r2 > 0.95) {
@@ -627,6 +995,9 @@ function segarkan() {
 
   // R² tidak boleh > 1
   el('tombol-buat').disabled = r2 > 0.95;
+
+  // Perbarui label tabel butir per variabel (nama bisa berubah kapan saja)
+  bangunTabelSatu();
 }
 
 /* ══ MODE UJI MANDIRI ═══════════════════════════════════════════════════
@@ -906,12 +1277,22 @@ function setJumlahX(baru, paksaWajar) {
 el('x-slider').addEventListener('input', e => setJumlahX(parseInt(e.target.value, 10)));
 el('x-kurang').addEventListener('click', () => setJumlahX(JUMLAH_X - 1));
 el('x-tambah').addEventListener('click', () => setJumlahX(JUMLAH_X + 1));
+// Tombol "Tambah X" di SATU tabel butir (29Nov26): menambah X lewat
+// setJumlahX yang sama — slider, tabel β, dan tabel butir ikut sinkron.
+const _tmbButirX = el('butir-tambah-x');
+if (_tmbButirX) _tmbButirX.addEventListener('click', () => {
+  if (!JALUR_AKTIF) setJumlahX(JUMLAH_X + 1);
+});
 document.querySelectorAll('.pilih-kecil').forEach(b =>
   b.addEventListener('click', () => setJumlahX(parseInt(b.dataset.x, 10))));
 
 /* ── pilih mode ── */
-document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('[data-mode]').forEach(o => o.classList.remove('terpilih'));
+// ⚠️ HANYA tombol "Mode hasil" (.pilih) — kartu mode PENELITIAN juga pakai
+// data-mode (skripsi/disertasi/scopus) tapi itu MODE_PENELITIAN, bukan MODE.
+// Dulu selector '[data-mode]' menangkap keduanya: klik kartu Disertasi
+// mengubah MODE jadi 'disertasi' → server 400 ('disertasi' bukan mode hasil).
+document.querySelectorAll('.pilih[data-mode]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.pilih[data-mode]').forEach(o => o.classList.remove('terpilih'));
   b.classList.add('terpilih');
   MODE = b.dataset.mode;
 }));
@@ -967,17 +1348,23 @@ el('tombol-buat').addEventListener('click', async () => {
   btn.disabled = true;
   btn.innerHTML = ikonKecil('refresh-cw', 16) + ' Menghitung…';
   try {
+    // SATU tabel butir (29Nov26): X yang 0 dibuang + dinomori ulang,
+    // β dan nama mengikuti posisi X yang dipakai.
+    const paket = paketKlasik();
+    if (paket.salah) { alert(paket.salah); return; }
     const r = await fetch('/api/buat-data', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
         n: nSah(),
-        x: JUMLAH_X,
-        beta: BETA.slice(0, JUMLAH_X),
-        nama_x: NAMA.slice(0, JUMLAH_X),
+        x: paket.x,
+        beta: paket.beta,
+        nama_x: paket.nama_x,
         skala: parseInt(el('skala').value, 10),
         alpha: parseFloat(el('alpha').value),
         mode: MODE,
-        cara: caraTerpilih()
+        cara: caraTerpilih(),
+        item_per: paket.item_per,
+        addon: kumpulkanAddon()  // FIX 9Nov26: mode penelitian
       })
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -1234,6 +1621,10 @@ function tampilkanHasil(d) {
       <\/table>
     <\/div>
   <\/div>`;
+
+  // FIX 9Nov26: Tampilkan info addon (mode penelitian)
+  kotak.innerHTML += _renderAddonInfo(d);
+
   kotak.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 
@@ -1532,9 +1923,8 @@ const JALUR_UI = {
   },
 };
 
-let JALUR_AKTIF = null;   // 'mediasi' | 'moderasi' | null
-const JALUR_NILAI = {};   // key jalur -> koefisien
-const JALUR_NAMA = {};    // key peran  -> nama variabel
+// (JALUR_AKTIF / JALUR_NILAI / JALUR_NAMA dideklarasikan di ATAS skrip —
+// lihat dekat JUMLAH_X — supaya tidak kena TDZ saat muat.)
 
 function pitaP(p) {
   // pita signifikansi — ambang SAMA dengan kelas_p() di server
@@ -1585,6 +1975,8 @@ function bangunFormJalur(cfg) {
   document.querySelectorAll('.jalur-nama-in').forEach(inp => {
     inp.addEventListener('input', () => {
       JALUR_NAMA[inp.dataset.k] = inp.value.trim() || inp.dataset.k.toUpperCase();
+      // Sync nama di SATU tabel butir saat user ubah nama variabel
+      bangunTabelSatu();
     });
   });
 
@@ -1639,6 +2031,7 @@ function terapkanPanelJalur(slug) {
   if (h1) h1.textContent = cfg.judul;
 
   bangunFormJalur(cfg);
+  bangunTabelSatu();  // FIX 9Nov26: tabel butir per variabel untuk model jalur
   return true;
 }
 
@@ -1852,6 +2245,9 @@ el('jalur-tombol').addEventListener('click', async () => {
     const params = {}, nama = {};
     cfg.paths.forEach(q => { params[q.key] = JALUR_NILAI[q.key]; });
     cfg.names.forEach(q => { nama[q.key] = (JALUR_NAMA[q.key] || '').trim() || q.def; });
+    // SATU tabel butir (29Nov26): jumlah pertanyaan X/M/Z/Y dari tabel yang sama
+    const paket = paketJalur();
+    if (paket.salah) { alert(paket.salah); return; }
     const r = await fetch('/api/buat-data/jalur', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
@@ -1862,6 +2258,8 @@ el('jalur-tombol').addEventListener('click', async () => {
         skala: parseInt(el('skala').value, 10),
         alpha: parseFloat(el('alpha').value),
         mode: MODE,
+        item_per: paket.item_per,  // FIX 9Nov26: pakai tabel butir jalur
+        addon: kumpulkanAddon(),  // FIX 9Nov26: mode penelitian
       })
     });
     let d = null;
@@ -1874,6 +2272,8 @@ el('jalur-tombol').addEventListener('click', async () => {
       : _rc === 'moderasi' ? gambarHasilModerasi(d)
       : _rc === 'berjenjang' ? gambarHasilBerjenjang(d)
       : gambarHasilUmum(d);
+    // FIX 9Nov26: addon info di jalur juga
+    kotak.innerHTML += _renderAddonInfo(d);
     kotak.scrollIntoView({behavior: 'smooth', block: 'start'});
   } catch (e) {
     const kotak = el('jalur-hasil');
