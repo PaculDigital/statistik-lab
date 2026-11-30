@@ -2387,10 +2387,19 @@ function _nilaiJalur(kunci, baku) {
    dengan prediktor berkorelasi, ambang sebenarnya sedikit lebih tinggi.
    Karena itu labelnya "Diprediksi", bukan "Signifikan". Hasil akhir
    tetap yang menentukan. Chip ini HANYA tampilan: tidak mengubah nilai
-   slider atau payload yang dikirim. */
+   slider atau payload yang dikirim.
+   BATAS BESAR (30Nov26, perbaikan sesudah Boss menemukan chip mentok
+   "signifikan" di -1,00): angka |beta| di atas 0,85 TIDAK BISA dicapai
+   data skala 1-5, diukur live 30Nov26: diminta a 0,90 dan 0,95, yang
+   terbaca sama-sama mentok 0,835. Chip untuk nilai sebesar itu BUKAN
+   "signifikan", melainkan "Terlalu besar untuk skala 1-5" (amber),
+   supaya mahasiswa tidak dikibuli prediksi untuk angka mustahil. */
+const BATAS_BESAR_PREDIKSI = 0.85;
+function terlaluBesarPrediksi(beta) {
+  return Math.abs(beta || 0) > BATAS_BESAR_PREDIKSI;
+}
 function tPrediksi(beta, n) {
-  const b = Math.abs(beta || 0);
-  if (b >= 1) return Infinity;
+  const b = Math.min(Math.abs(beta || 0), 0.99);
   if (b <= 0) return 0;
   const nn = Math.max(3, n || 150);
   return b * Math.sqrt(nn - 2) / Math.sqrt(1 - b * b);
@@ -2399,6 +2408,9 @@ function prediksiSignifikan(beta, n) {
   return tPrediksi(beta, n) > 1.96;
 }
 function chipPrediksi(beta, n, kunci) {
+  if (terlaluBesarPrediksi(beta)) {
+    return `<span class="pita pita-amber chip-prediksi" data-kunci="${kunci}">Terlalu besar untuk skala 1-5<\/span>`;
+  }
   const sig = prediksiSignifikan(beta, n);
   return `<span class="pita ${sig ? 'pita-hijau' : 'pita-abu'} chip-prediksi" data-kunci="${kunci}">` +
     (sig ? 'Diprediksi signifikan' : 'Diprediksi tidak signifikan') + `<\/span>`;
@@ -2409,6 +2421,11 @@ function segarkanChipPrediksi() {
   const n = (typeof nSah === 'function') ? nSah() : 150;
   document.querySelectorAll('.chip-prediksi[data-kunci]').forEach(ch => {
     const v = _nilaiJalur(ch.dataset.kunci, 0);
+    if (terlaluBesarPrediksi(v)) {
+      ch.className = 'pita chip-prediksi pita-amber';
+      ch.textContent = 'Terlalu besar untuk skala 1-5';
+      return;
+    }
     const sig = prediksiSignifikan(v, n);
     ch.className = 'pita chip-prediksi ' + (sig ? 'pita-hijau' : 'pita-abu');
     ch.textContent = sig ? 'Diprediksi signifikan' : 'Diprediksi tidak signifikan';
@@ -2438,9 +2455,22 @@ function prediksiRantai(a, d, b2, n) {
   if (se <= 0) return p !== 0;
   return Math.abs(p) / se > 1.96;
 }
-function chipPrediksiInd(sig) {
+function chipPrediksiInd(status) {
+  // status: 'besar' (salah satu beta di atas batas) / 'sig' / 'tidak'.
+  if (status === 'besar') {
+    return `<span class="pita pita-amber chip-prediksi-ind">Terlalu besar untuk skala 1-5<\/span>`;
+  }
+  const sig = status === 'sig';
   return `<span class="pita ${sig ? 'pita-hijau' : 'pita-abu'} chip-prediksi-ind">` +
     (sig ? 'Diprediksi signifikan' : 'Diprediksi tidak signifikan') + `<\/span>`;
+}
+function statusTakLangsung(a, b, n) {
+  if (terlaluBesarPrediksi(a) || terlaluBesarPrediksi(b)) return 'besar';
+  return prediksiTakLangsung(a, b, n) ? 'sig' : 'tidak';
+}
+function statusRantai(a, d, b2, n) {
+  if (terlaluBesarPrediksi(a) || terlaluBesarPrediksi(d) || terlaluBesarPrediksi(b2)) return 'besar';
+  return prediksiRantai(a, d, b2, n) ? 'sig' : 'tidak';
 }
 
 function infoTakLangsungPerX() {
@@ -2464,7 +2494,7 @@ function infoTakLangsungPerX() {
       const a = _nilaiJalur('a' + i, 0.50);
       isi.push(`<strong>${hInd('ind', i)} · ${aman(namaX(i))}<\/strong>: a×b = ` +
         `${fmtB(a, 2)} × ${fmtB(b, 2)} = <strong>${fmtB(a * b, 3)}<\/strong> ` +
-        chipPrediksiInd(prediksiTakLangsung(a, b, nSah())));
+        chipPrediksiInd(statusTakLangsung(a, b, nSah())));
     }
     return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
   }
@@ -2475,9 +2505,9 @@ function infoTakLangsungPerX() {
       const a1 = _nilaiJalur('a1_' + i, 0.50), a2 = _nilaiJalur('a2_' + i, 0.45);
       isi.push(`<strong>${aman(namaX(i))}<\/strong>: via M1 ` +
         `${fmtB(a1 * b1, 3)} (${hInd('ind1', i)}) ` +
-        `${chipPrediksiInd(prediksiTakLangsung(a1, b1, nSah()))}, via M2 ` +
+        `${chipPrediksiInd(statusTakLangsung(a1, b1, nSah()))}, via M2 ` +
         `${fmtB(a2 * b2, 3)} (${hInd('ind2', i)}) ` +
-        `${chipPrediksiInd(prediksiTakLangsung(a2, b2, nSah()))}, total ` +
+        `${chipPrediksiInd(statusTakLangsung(a2, b2, nSah()))}, total ` +
         `<strong>${fmtB(a1 * b1 + a2 * b2, 3)}<\/strong>`);
     }
     return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
@@ -2490,7 +2520,7 @@ function infoTakLangsungPerX() {
       isi.push(`<strong>${aman(namaX(i))}<\/strong>: via M1, ` +
         `(${hInd('ind1', i)}; β b1 tidak punya target), rantai ` +
         `${fmtB(a1 * d * b2, 3)} (${hInd('ind2', i)}) ` +
-        `${chipPrediksiInd(prediksiRantai(a1, d, b2, nSah()))}`);
+        `${chipPrediksiInd(statusRantai(a1, d, b2, nSah()))}`);
     }
     return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
   }
@@ -2499,11 +2529,11 @@ function infoTakLangsungPerX() {
           d = _nilaiJalur('d', 0.35), b1 = _nilaiJalur('b1', 0.30),
           b2 = _nilaiJalur('b2', 0.30);
     return 'Tiga jalur tak langsung: via M1 = <strong>' + fmtB(a1 * b1, 3) +
-      '<\/strong> (H7) ' + chipPrediksiInd(prediksiTakLangsung(a1, b1, nSah())) +
+      '<\/strong> (H7) ' + chipPrediksiInd(statusTakLangsung(a1, b1, nSah())) +
       ', via M2 = <strong>' + fmtB(a2 * b2, 3) +
-      '<\/strong> (H8) ' + chipPrediksiInd(prediksiTakLangsung(a2, b2, nSah())) +
+      '<\/strong> (H8) ' + chipPrediksiInd(statusTakLangsung(a2, b2, nSah())) +
       ', via M1→M2 = <strong>' + fmtB(a1 * d * b2, 3) +
-      '<\/strong> (H9) ' + chipPrediksiInd(prediksiRantai(a1, d, b2, nSah())) + '.';
+      '<\/strong> (H9) ' + chipPrediksiInd(statusRantai(a1, d, b2, nSah())) + '.';
   }
   return '';
 }
