@@ -276,6 +276,7 @@
       </table>
       <div style="margin-top:8px">
         <button class="tb tb-kecil tb-sekunder" id="butir-tambah-x" type="button">+ Tambah X</button>
+        <button class="tb tb-kecil tb-sekunder" id="butir-kurangi-x" type="button">− Kurangi X</button>
         <span class="samar" id="butir-tambah-ket" style="font-size:12px;margin-left:8px"></span>
       </div>
     </div>
@@ -819,12 +820,20 @@ function bangunTabelSatu() {
   // Tombol Tambah X: di mode klasik SELALU; di mode jalur HANYA untuk
   // mediasi (Tunggal/Paralel/Berjenjang, 30Nov26). Mentok X8.
   const tmb = el('butir-tambah-x');
+  const krg = el('butir-kurangi-x');
   const ket = el('butir-tambah-ket');
+  const sembunyiTmb = jalur && !jalurMediasiX();
   if (tmb) {
-    tmb.style.display = (jalur && !jalurMediasiX()) ? 'none' : '';
+    tmb.style.display = sembunyiTmb ? 'none' : '';
     tmb.disabled = JUMLAH_X >= 8;
-    if (ket) ket.textContent = (jalur && !jalurMediasiX()) ? '' : (JUMLAH_X >= 8 ? 'Sudah mentok di X8.' : '');
   }
+  // (30Nov26) tombol Kurangi X: pasangan Tambah X — menghapus baris X
+  // TERAKHIR (X1 tidak bisa dihapus). Tampil/sembunyi sama dengan Tambah X.
+  if (krg) {
+    krg.style.display = sembunyiTmb ? 'none' : '';
+    krg.disabled = JUMLAH_X <= 1;
+  }
+  if (ket) ket.textContent = sembunyiTmb ? '' : (JUMLAH_X >= 8 ? 'Sudah mentok di X8.' : (JUMLAH_X <= 1 ? 'Tinggal X1, tidak bisa dikurangi lagi.' : ''));
   // Simpan nilai + jepit 0–15
   tbody.querySelectorAll('.butir-satu-input').forEach(inp => {
     inp.addEventListener('change', () => {
@@ -1315,6 +1324,13 @@ el('x-tambah').addEventListener('click', () => setJumlahX(JUMLAH_X + 1));
 const _tmbButirX = el('butir-tambah-x');
 if (_tmbButirX) _tmbButirX.addEventListener('click', () => {
   if (!JALUR_AKTIF || jalurMediasiX()) setJumlahX(JUMLAH_X + 1);
+});
+// Tombol "Kurangi X" di SATU tabel butir (30Nov26): pasangan Tambah X —
+// menghapus baris X terakhir lewat setJumlahX yang sama, jadi slider,
+// tabel beta, tabel butir, dan input nama X ikut sinkron. X1 aman (min 1).
+const _krgButirX = el('butir-kurangi-x');
+if (_krgButirX) _krgButirX.addEventListener('click', () => {
+  if (!JALUR_AKTIF || jalurMediasiX()) setJumlahX(JUMLAH_X - 1);
 });
 document.querySelectorAll('.pilih-kecil').forEach(b =>
   b.addEventListener('click', () => setJumlahX(parseInt(b.dataset.x, 10))));
