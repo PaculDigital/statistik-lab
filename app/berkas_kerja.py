@@ -216,6 +216,62 @@ def uji_f(X, y) -> dict:
             'tabel': tabel}
 
 
+def _uji_f_persamaan(df, persamaan):
+    """Uji F simultan TIAP persamaan jalur (1Des26, langkah 4).
+
+    Dipakai _hasil_umum (8 varian) + jalur Tunggal/berjenjang-1X yang
+    hasilnya TIDAK punya 'persamaan' (kaitan.mediasi(_berjenjang)
+    TERKUNCI, jadi entrinya dirakit di pemanggil, bukan di sana).
+
+    df = skor konstruk TERSTANDARDISASI (cara SPSS); persamaan =
+    [{'target': 'M1', 'pred': ['X'],
+      'interaksi': [{'x': 'X', 'z': 'Z'}]}, ...].
+    Baris dibersihkan atas GABUNGAN semua kolom yang dipakai (cara
+    jalur_umum._siapkan) supaya n tiap persamaan SAMA dengan n yang
+    dipakai R²-nya. F dihitung ulang dari matriks lewat uji_f(),
+    bukan dari R², supaya F dan R² berasal dari hitungan yang sama.
+    Kembalikan {target: {'f': F, 'p': p, 'r2': R², 'n': n, 'k': k,
+    'bisa': True}} (atau {'bisa': False, 'sebab': ...} bila tak bisa).
+    """
+    import pandas as pd
+    butuh = set()
+    for p in persamaan or []:
+        butuh.add(p['target'])
+        butuh.update(p.get('pred', []))
+        for it in p.get('interaksi', []) or []:
+            butuh.update([it['x'], it['z']])
+    kol_butuh = [c for c in sorted(butuh) if c in df.columns]
+    d = df[kol_butuh].apply(pd.to_numeric, errors='coerce').dropna()
+    n_bersih = len(d)
+    keluar = {}
+    for p in persamaan or []:
+        t = p['target']
+        kolom = [c for c in p.get('pred', [])]
+        interaksi = list(p.get('interaksi', []) or [])
+        if t not in d.columns or any(c not in d.columns for c in kolom) \
+                or any(it['x'] not in d.columns or it['z'] not in d.columns
+                       for it in interaksi):
+            keluar[t] = {'bisa': False,
+                         'sebab': 'kolom persamaan tidak lengkap',
+                         'n': int(n_bersih), 'k': 0}
+            continue
+        mat = [d[c].to_numpy(float) for c in kolom]
+        for it in interaksi:
+            mat.append(d[it['x']].to_numpy(float)
+                       * d[it['z']].to_numpy(float))
+        X = np.column_stack(mat) if mat else np.zeros((n_bersih, 0))
+        r = uji_f(X, d[t].to_numpy(float))
+        if r.get('bisa'):
+            keluar[t] = {'f': float(r['F']), 'p': float(r['p']),
+                         'r2': float(r['r2']), 'n': int(r['n']),
+                         'k': int(r['k']), 'bisa': True}
+        else:
+            keluar[t] = {'bisa': False, 'sebab': r.get('sebab', ''),
+                         'n': int(r.get('n', n_bersih)),
+                         'k': int(r.get('k', 0))}
+    return keluar
+
+
 # ═══════════════════════════════════════════════════════════════════════
 # JUMLAH BUTIR PER VARIABEL + MODE PENELITIAN / ADDON (29Nov26)
 #
@@ -1641,6 +1697,14 @@ def _hasil_umum(model: str, df, spec: dict, p: dict, nama_lb: dict) -> dict:
                     f"{kode_nama.get(x_, x_)}×{kode_nama.get(z_, z_)}")
             else:
                 kf['nama_panjang'] = kode_nama.get(kf['nama'], kf['nama'])
+    # (1Des26, langkah 4) uji F simultan tiap persamaan + nama prediktor
+    # ramah, F dihitung dari matriks lewat uji_f (cara ANOVA SPSS),
+    # bukan dari R², supaya konsisten dengan R² yang sudah tampil.
+    _fmap = _uji_f_persamaan(df, spec.get('persamaan') or [])
+    for eq in h['persamaan']:
+        eq['uji_f'] = _fmap.get(eq['target']) or {'bisa': False}
+        eq['nama_pred'] = [(kf.get('nama_panjang') or kf.get('nama'))
+                           for kf in eq.get('koef') or []]
     for r in h['tak_langsung']:
         for kk, k in spec['roles']:
             r['nama'] = r['nama'].replace(k, nama_lb.get(kk, k))
@@ -1658,6 +1722,23 @@ def _hasil_berjenjang(df, p: dict, nama_lb: dict) -> dict:
     if not h.get('boleh'):
         raise ValueError(h.get('sebab', 'Analisis jalur gagal.'))
     h['diminta'] = dict(p)
+    # (1Des26, langkah 4) entri persamaan untuk uji F: kaitan.
+    # mediasi_berjenjang (TERKUNCI) tidak mengembalikan 'persamaan',
+    # jadi dirakit di sini dari skor df (persamaan PENUH cara SPSS:
+    # M1 ~ X; M2 ~ X + M1; Y ~ X + M1 + M2).
+    _sp_bj = [{'target': 'M1', 'pred': ['X']},
+              {'target': 'M2', 'pred': ['X', 'M1']},
+              {'target': 'Y', 'pred': ['X', 'M1', 'M2']}]
+    _fm_bj = _uji_f_persamaan(df, _sp_bj)
+    _nk_bj = {'X': nama_lb.get('x', 'X'), 'M1': nama_lb.get('m1', 'M1'),
+              'M2': nama_lb.get('m2', 'M2'), 'Y': nama_lb.get('y', 'Y')}
+    h['persamaan'] = [
+        {'target': t, 'nama_target': _nk_bj[t], 'pred': pr,
+         'nama_pred': [_nk_bj[c] for c in pr],
+         'r2': (_fm_bj[t].get('r2') if _fm_bj[t].get('bisa') else None),
+         'uji_f': _fm_bj[t]}
+        for t, pr in (('M1', ['X']), ('M2', ['X', 'M1']),
+                      ('Y', ['X', 'M1', 'M2']))]
     return h
 
 
@@ -1890,6 +1971,21 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
                 r['nama'] = label_x[i]
                 per_x.append(r)
             hasil['per_x'] = per_x
+        # (1Des26, langkah 4) entri persamaan untuk uji F: kaitan.mediasi
+        # (TERKUNCI) tidak mengembalikan 'persamaan', jadi dirakit di sini
+        # dari skor df (cara SPSS: M ~ SEMUA X; Y ~ SEMUA X + M).
+        _sp_med = [{'target': 'M', 'pred': list(xs)},
+                   {'target': 'Y', 'pred': list(xs) + ['M']}]
+        _fm_med = _uji_f_persamaan(df, _sp_med)
+        _nk_med = {k: label_x[i] for i, k in enumerate(xs)}
+        _nk_med['M'] = label_x[len(xs)]
+        _nk_med['Y'] = nama_lb.get('y', 'Y')
+        hasil['persamaan'] = [
+            {'target': t, 'nama_target': _nk_med[t], 'pred': pr,
+             'nama_pred': [_nk_med[c] for c in pr],
+             'r2': (_fm_med[t].get('r2') if _fm_med[t].get('bisa') else None),
+             'uji_f': _fm_med[t]}
+            for t, pr in (('M', list(xs)), ('Y', list(xs) + ['M']))]
     elif analisis_kind == 'moderasi':
         hasil = _kaitan.moderasi(df, 'X', 'Z', 'Y')
     elif analisis_kind == 'berjenjang':
