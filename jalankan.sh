@@ -64,6 +64,7 @@ docker run -d --name "$NAMA" \
   -p "127.0.0.1:${PORT}:8000" \
   -v "${DIR}/data:/app/data" \
   "${ENV_AI[@]}" \
+  --add-host "9router:172.17.0.1" \
   --health-cmd "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=4).status==200 else 1)\"" \
   --health-interval 30s --health-timeout 5s --health-retries 3 \
   "${NAMA}:${TAG}" >/dev/null
