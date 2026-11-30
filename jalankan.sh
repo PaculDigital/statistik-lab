@@ -64,6 +64,13 @@ docker run -d --name "$NAMA" \
   --health-interval 30s --health-timeout 5s --health-retries 3 \
   "${NAMA}:${TAG}" >/dev/null
 echo "   ✓ Kontainer jalan: ${NAMA} (port ${PORT})"
+# 30Nov26: kontainer WAJIB juga di jaringan proxy-net — nginx-proxy hanya
+# di proxy-net, dan tanpa ini domain statistik.bikinaja.id menjawab 502
+# padahal kontainer sehat (terbukti deploy 30 Nov 01:34). Kontainer lama
+# dulu di 2 jaringan (bridge + proxy-net); docker run hanya memberi satu.
+docker network connect proxy-net "$NAMA" >/dev/null 2>&1 \
+  && echo "   ✓ Tersambung ke proxy-net (domain hidup)" \
+  || echo "   ⚠️  GAGAL sambung proxy-net — domain akan 502, sambung manual: docker network connect proxy-net $NAMA"
 
 echo "▶ 5/5  Verifikasi"
 # ⚠️ curl dari Wulan TIDAK BISA ke 127.0.0.1:PORT (loopback container Hermes,
