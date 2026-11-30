@@ -1360,7 +1360,7 @@ function nSah() {
   const mentah = parseInt(el('n').value, 10);
   return Math.max(30, Math.min(2000, isNaN(mentah) ? 150 : mentah));
 }
-el('n-slider').addEventListener('input', e => { el('n').value = e.target.value; segarkan(); });
+el('n-slider').addEventListener('input', e => { el('n').value = e.target.value; segarkan(); segarkanChipPrediksi(); segarkanInfoJalur(); });
 el('n').addEventListener('input', e => {
   const v = nSah();
   el('n-slider').value = v;
@@ -1369,6 +1369,8 @@ el('n').addEventListener('input', e => {
     ? '— masih kecil, koefisien bisa bergeser ±0,06'
     : v < 150 ? '— cukup, tapi tambah kalau ingin lebih presisi' : '— memadai';
   segarkan();
+  segarkanChipPrediksi();
+  segarkanInfoJalur();
 });
 // Saat selesai mengetik (blur/Enter): tulis kembali angka yang sah ke kotak,
 // supaya tidak ada nilai di luar 30–2.000 yang menggantung tanpa penjelasan.
@@ -1382,6 +1384,8 @@ el('n').addEventListener('change', e => {
   }
   el('n-slider').value = v;
   segarkan();
+  segarkanChipPrediksi();
+  segarkanInfoJalur();
 });
 el('n').dispatchEvent(new Event('input'));
 
@@ -2376,6 +2380,69 @@ function _nilaiJalur(kunci, baku) {
   return (typeof v === 'number' && isFinite(v)) ? v : (baku || 0);
 }
 
+/* ── Prediksi signifikansi slider jalur (30Nov26) ─────────────────────
+   Rumus uji korelasi baku, alpha 0,05 dua sisi:
+   t = |beta| * sqrt(n-2) / sqrt(1 - beta^2); signifikan bila t > 1,96.
+   JUJUR: rumus ini mengasumsikan tiap jalur sendiri; di model nyata
+   dengan prediktor berkorelasi, ambang sebenarnya sedikit lebih tinggi.
+   Karena itu labelnya "Diprediksi", bukan "Signifikan". Hasil akhir
+   tetap yang menentukan. Chip ini HANYA tampilan: tidak mengubah nilai
+   slider atau payload yang dikirim. */
+function tPrediksi(beta, n) {
+  const b = Math.abs(beta || 0);
+  if (b >= 1) return Infinity;
+  if (b <= 0) return 0;
+  const nn = Math.max(3, n || 150);
+  return b * Math.sqrt(nn - 2) / Math.sqrt(1 - b * b);
+}
+function prediksiSignifikan(beta, n) {
+  return tPrediksi(beta, n) > 1.96;
+}
+function chipPrediksi(beta, n, kunci) {
+  const sig = prediksiSignifikan(beta, n);
+  return `<span class="pita ${sig ? 'pita-hijau' : 'pita-abu'} chip-prediksi" data-kunci="${kunci}">` +
+    (sig ? 'Diprediksi signifikan' : 'Diprediksi tidak signifikan') + `<\/span>`;
+}
+function segarkanChipPrediksi() {
+  // Perbarui semua chip slider di tempat (tanpa membangun ulang slider,
+  // supaya slider yang sedang digeser tidak kehilangan fokus).
+  const n = (typeof nSah === 'function') ? nSah() : 150;
+  document.querySelectorAll('.chip-prediksi[data-kunci]').forEach(ch => {
+    const v = _nilaiJalur(ch.dataset.kunci, 0);
+    const sig = prediksiSignifikan(v, n);
+    ch.className = 'pita chip-prediksi ' + (sig ? 'pita-hijau' : 'pita-abu');
+    ch.textContent = sig ? 'Diprediksi signifikan' : 'Diprediksi tidak signifikan';
+  });
+}
+function seBetaPrediksi(beta, n) {
+  // Galat baku pendekatan untuk satu koefisien korelasi.
+  const b = Math.abs(beta || 0);
+  const nn = Math.max(3, n || 150);
+  return Math.sqrt(Math.max(0, 1 - b * b)) / Math.sqrt(nn - 2);
+}
+function prediksiTakLangsung(a, b, n) {
+  // Sobel: SE_ab = sqrt(a^2*SE_b^2 + b^2*SE_a^2); signifikan bila |a*b|/SE_ab > 1,96.
+  const ab = (a || 0) * (b || 0);
+  const se = Math.sqrt((a || 0) * (a || 0) * Math.pow(seBetaPrediksi(b, n), 2)
+    + (b || 0) * (b || 0) * Math.pow(seBetaPrediksi(a, n), 2));
+  if (se <= 0) return ab !== 0;
+  return Math.abs(ab) / se > 1.96;
+}
+function prediksiRantai(a, d, b2, n) {
+  // Sobel umum (delta method) untuk rantai 3 tautan a*d*b2.
+  const p = (a || 0) * (d || 0) * (b2 || 0);
+  const se = Math.sqrt(
+    Math.pow((d || 0) * (b2 || 0) * seBetaPrediksi(a, n), 2) +
+    Math.pow((a || 0) * (b2 || 0) * seBetaPrediksi(d, n), 2) +
+    Math.pow((a || 0) * (d || 0) * seBetaPrediksi(b2, n), 2));
+  if (se <= 0) return p !== 0;
+  return Math.abs(p) / se > 1.96;
+}
+function chipPrediksiInd(sig) {
+  return `<span class="pita ${sig ? 'pita-hijau' : 'pita-abu'} chip-prediksi-ind">` +
+    (sig ? 'Diprediksi signifikan' : 'Diprediksi tidak signifikan') + `<\/span>`;
+}
+
 function infoTakLangsungPerX() {
   // Perkiraan pengaruh tak langsung PER X (30Nov26) — tiap X AKTIF satu
   // baris dengan nomor H-nya, supaya mahasiswa melihat H mana yang tak
@@ -2396,7 +2463,8 @@ function infoTakLangsungPerX() {
     for (let i = 1; i <= k; i++) {
       const a = _nilaiJalur('a' + i, 0.50);
       isi.push(`<strong>${hInd('ind', i)} · ${aman(namaX(i))}<\/strong>: a×b = ` +
-        `${fmtB(a, 2)} × ${fmtB(b, 2)} = <strong>${fmtB(a * b, 3)}<\/strong>`);
+        `${fmtB(a, 2)} × ${fmtB(b, 2)} = <strong>${fmtB(a * b, 3)}<\/strong> ` +
+        chipPrediksiInd(prediksiTakLangsung(a, b, nSah())));
     }
     return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
   }
@@ -2406,8 +2474,10 @@ function infoTakLangsungPerX() {
     for (let i = 1; i <= k; i++) {
       const a1 = _nilaiJalur('a1_' + i, 0.50), a2 = _nilaiJalur('a2_' + i, 0.45);
       isi.push(`<strong>${aman(namaX(i))}<\/strong>: via M1 ` +
-        `${fmtB(a1 * b1, 3)} (${hInd('ind1', i)}), via M2 ` +
-        `${fmtB(a2 * b2, 3)} (${hInd('ind2', i)}), total ` +
+        `${fmtB(a1 * b1, 3)} (${hInd('ind1', i)}) ` +
+        `${chipPrediksiInd(prediksiTakLangsung(a1, b1, nSah()))}, via M2 ` +
+        `${fmtB(a2 * b2, 3)} (${hInd('ind2', i)}) ` +
+        `${chipPrediksiInd(prediksiTakLangsung(a2, b2, nSah()))}, total ` +
         `<strong>${fmtB(a1 * b1 + a2 * b2, 3)}<\/strong>`);
     }
     return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
@@ -2417,9 +2487,10 @@ function infoTakLangsungPerX() {
     const isi = [];
     for (let i = 1; i <= k; i++) {
       const a1 = _nilaiJalur('a1_' + i, 0.55);
-      isi.push(`<strong>${aman(namaX(i))}<\/strong>: via M1 — ` +
+      isi.push(`<strong>${aman(namaX(i))}<\/strong>: via M1, ` +
         `(${hInd('ind1', i)}; β b1 tidak punya target), rantai ` +
-        `${fmtB(a1 * d * b2, 3)} (${hInd('ind2', i)})`);
+        `${fmtB(a1 * d * b2, 3)} (${hInd('ind2', i)}) ` +
+        `${chipPrediksiInd(prediksiRantai(a1, d, b2, nSah()))}`);
     }
     return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
   }
@@ -2428,9 +2499,11 @@ function infoTakLangsungPerX() {
           d = _nilaiJalur('d', 0.35), b1 = _nilaiJalur('b1', 0.30),
           b2 = _nilaiJalur('b2', 0.30);
     return 'Tiga jalur tak langsung: via M1 = <strong>' + fmtB(a1 * b1, 3) +
-      '<\/strong> (H7), via M2 = <strong>' + fmtB(a2 * b2, 3) +
-      '<\/strong> (H8), via M1→M2 = <strong>' + fmtB(a1 * d * b2, 3) +
-      '<\/strong> (H9).';
+      '<\/strong> (H7) ' + chipPrediksiInd(prediksiTakLangsung(a1, b1, nSah())) +
+      ', via M2 = <strong>' + fmtB(a2 * b2, 3) +
+      '<\/strong> (H8) ' + chipPrediksiInd(prediksiTakLangsung(a2, b2, nSah())) +
+      ', via M1→M2 = <strong>' + fmtB(a1 * d * b2, 3) +
+      '<\/strong> (H9) ' + chipPrediksiInd(prediksiRantai(a1, d, b2, nSah())) + '.';
   }
   return '';
 }
@@ -2595,11 +2668,12 @@ function bangunSliderJalur() {
         const chip = `<span class="pita ${s.jenis === 'langsung' ? 'pita-hijau' : 'pita-amber'}">H${s.h} · ${s.jenis === 'langsung' ? 'Langsung' : 'Tidak langsung'}<\/span>`;
         hs += `<div class="medan" style="margin-bottom:12px">
           <label>${chip} <strong>${aman(s.judul)}<\/strong> <span class="petunjuk">${aman(s.sub)}<\/span><\/label>
-          <div style="display:flex;gap:12px;align-items:center">
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
             <input type="range" min="-1" max="1" step="0.05" value="${fmtB(JALUR_NILAI[s.key], 2)}"
                    data-jalur="${s.key}" style="flex:1" aria-label="H${s.h} ${aman(s.judul)}">
             <strong class="jalur-nilai" data-untuk="${s.key}"
                     style="min-width:56px;text-align:right;font-size:16px">${fmtB(JALUR_NILAI[s.key], 2)}<\/strong>
+            ${chipPrediksi(JALUR_NILAI[s.key], nSah(), s.key)}
           <\/div>
         <\/div>`;
       }
@@ -2609,11 +2683,12 @@ function bangunSliderJalur() {
       JALUR_NILAI[q.key] = q.def;
       hs += `<div class="medan" style="margin-bottom:12px">
         <label>${aman(q.judul)} <span class="petunjuk">${aman(q.sub)}<\/span><\/label>
-        <div style="display:flex;gap:12px;align-items:center">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
           <input type="range" min="-1" max="1" step="0.05" value="${q.def}"
                  data-jalur="${q.key}" style="flex:1" aria-label="${aman(q.judul)}">
           <strong class="jalur-nilai" data-untuk="${q.key}"
                   style="min-width:56px;text-align:right;font-size:16px">${fmtB(q.def, 2)}<\/strong>
+          ${chipPrediksi(q.def, nSah(), q.key)}
         <\/div>
       <\/div>`;
     });
@@ -2625,6 +2700,7 @@ function bangunSliderJalur() {
       JALUR_NILAI[k] = parseFloat(sld.value) || 0;
       const lab = wadah.querySelector(`.jalur-nilai[data-untuk="${k}"]`);
       if (lab) lab.textContent = fmtB(JALUR_NILAI[k], 2);
+      segarkanChipPrediksi();
       segarkanInfoJalur();
     });
   });
@@ -2743,17 +2819,274 @@ function blokUnduhJalur(d) {
     <\/div>`;
 }
 
+// ── Kotak merah "target belum tercapai" + tombol Sesuaikan (30Nov26) ──
+// Data yang SUDAH dibuat tetap benar dan bisa dipakai. Yang belum
+// tercapai hanyalah angka yang diminta (target), bukan datanya yang salah.
+// Karena itu kalimat penenang diletakkan di AWAL, dan tombol Sesuaikan
+// adalah PILIHAN, bukan keharusan.
+let SESUAIKAN_MENTOK = false;   // sudah 2 kali coba, tetap merah
+let SESUAIKAN_JALAN = false;    // jaga-jaga: jangan jalankan 2 alur bersamaan
+let HASIL_JALUR_TERAKHIR = null; // respons generate terakhir (untuk render ulang)
+
+function dimintaUntuk(d, kunci) {
+  // Beta diminta untuk satu kunci slider. Server kadang mencatatnya dengan
+  // kunci bersama (a1, langsung) padahal slider memakai kunci per X
+  // (a1_1, langsung1). Coba bentuk itu bila kunci persis tidak ada.
+  const mnt = d.diminta || {};
+  if (mnt[kunci] !== undefined && mnt[kunci] !== null) return mnt[kunci];
+  const tanpa = kunci.replace(/_\d+$/, '');
+  if (tanpa !== kunci && mnt[tanpa] !== undefined && mnt[tanpa] !== null) return mnt[tanpa];
+  const dasar = kunci.replace(/\d+$/, '');
+  if (dasar && dasar !== kunci && dasar !== tanpa
+      && mnt[dasar] !== undefined && mnt[dasar] !== null) return mnt[dasar];
+  return null;
+}
+
+function cariKoefPersamaan(d, target, pred) {
+  // Satu koefisien dari hasil persamaan umum: {target, pred} -> {b, diminta}.
+  const pers = (d.hasil || {}).persamaan || [];
+  for (const e of pers) {
+    if (e.target !== target) continue;
+    for (const k of (e.koef || [])) {
+      if (k.nama === pred) return k;
+    }
+  }
+  return null;
+}
+
+function terbacaUntuk(d, kunci) {
+  // Beta terbaca untuk satu kunci slider. Bentuk hasil beda-beda per model,
+  // jadi dicari dari per_x, lalu persamaan, lalu kunci atas hasil.
+  const h = d.hasil || {};
+  const model = d.model || '';
+  const px = h.per_x || [];
+  const ambil = (o) => (o && typeof o.b === 'number' && isFinite(o.b)) ? o.b : null;
+  // Campuran: kunci tanpa nomor (a1, a2, langsung, d, b1, b2).
+  if (model === 'mediasi-campuran') {
+    if (kunci === 'a1') { const k = cariKoefPersamaan(d, 'M1', 'X'); return k ? ambil(k) : null; }
+    if (kunci === 'a2') { const k = cariKoefPersamaan(d, 'M2', 'X'); return k ? ambil(k) : null; }
+    if (kunci === 'langsung') { const k = cariKoefPersamaan(d, 'Y', 'X'); return k ? ambil(k) : null; }
+    if (kunci === 'd') { const k = cariKoefPersamaan(d, 'M2', 'M1'); return k ? ambil(k) : null; }
+    if (kunci === 'b1') { const k = cariKoefPersamaan(d, 'Y', 'M1'); return k ? ambil(k) : null; }
+    if (kunci === 'b2') { const k = cariKoefPersamaan(d, 'Y', 'M2'); return k ? ambil(k) : null; }
+    return null;
+  }
+  // Moderasi: langsung dari dengan_interaksi.
+  if (model === 'moderasi') {
+    const t2 = h.dengan_interaksi || {};
+    if (kunci === 'bx') return ambil(t2.x);
+    if (kunci === 'bz') return ambil(t2.z);
+    if (kunci === 'interaksi') return ambil(t2.interaksi);
+    return null;
+  }
+  // Kunci per X: langsung{i}, a{i}, a1_{i}, a2_{i}.
+  const m = kunci.match(/^(langsung|a1|a2|a)_?(\d+)$/);
+  if (m) {
+    const dasar = m[1], xi = parseInt(m[2], 10) - 1;
+    if (px.length) {
+      const field = dasar === 'langsung' ? 'cp' : dasar;
+      const e = px[xi];
+      if (e) { const v = ambil(e[field]); if (v !== null) return v; }
+    }
+    if (model === 'mediasi') {
+      if (dasar === 'a') return ambil(h.a);
+      if (dasar === 'langsung') return ambil(h.cp);
+    }
+    if (model === 'mediasi-berjenjang') {
+      if (dasar === 'a1') return ambil(h.a);
+      if (dasar === 'langsung') return ambil(h.cp);
+    }
+    if (model === 'mediasi-paralel') {
+      const target = dasar === 'a1' ? 'M1' : dasar === 'a2' ? 'M2' : 'Y';
+      let k = cariKoefPersamaan(d, target, 'X' + (xi + 1));
+      if (k) { const v = ambil(k); if (v !== null) return v; }
+      if (xi === 0) {
+        k = cariKoefPersamaan(d, target, 'X');
+        if (k) return ambil(k);
+      }
+    }
+    return null;
+  }
+  // Kunci bersama (b, b1, b2, d).
+  if (px.length) {
+    const e = px[0];
+    if (e) {
+      const v = ambil(e[kunci]);
+      if (v !== null) return v;
+    }
+  }
+  if (model === 'mediasi-berjenjang') {
+    if (kunci === 'd') return ambil(h.d);
+    if (kunci === 'b1') return ambil(h.b1);
+    if (kunci === 'b2') return ambil(h.b);
+  }
+  if (model === 'mediasi-paralel') {
+    if (kunci === 'b1') { const k = cariKoefPersamaan(d, 'Y', 'M1'); return k ? ambil(k) : null; }
+    if (kunci === 'b2') { const k = cariKoefPersamaan(d, 'Y', 'M2'); return k ? ambil(k) : null; }
+  }
+  if (kunci === 'b') return ambil(h.b);
+  return null;
+}
+
+function jalurTerburuk(d) {
+  // Jalur slider yang PALING meleset: selisih |diminta - terbaca| terbesar.
+  // Jalur tanpa angka diminta atau tanpa angka terbaca dilewati (mis. b1
+  // berjenjang yang memang tidak punya target).
+  const daftar = spesifikasiSliderJalur();
+  const kunci = daftar ? daftar.map(s => s.key)
+    : ((JALUR_UI[JALUR_AKTIF] || {}).paths || []).map(q => q.key);
+  const judulUntuk = (k) => {
+    if (daftar) {
+      const s = daftar.find(e => e.key === k);
+      if (s) return s.judul;
+    }
+    const cfg = JALUR_UI[JALUR_AKTIF] || {};
+    const q = (cfg.paths || []).find(e => e.key === k);
+    return q ? q.judul : k;
+  };
+  let terburuk = null;
+  for (const k of kunci) {
+    const dim = dimintaUntuk(d, k);
+    const ter = terbacaUntuk(d, k);
+    if (dim === null || ter === null) continue;
+    const sel = Math.abs(dim - ter);
+    if (!terburuk || sel > terburuk.selisih) {
+      terburuk = {kunci: k, judul: judulUntuk(k), diminta: dim, terbaca: ter, selisih: sel};
+    }
+  }
+  return terburuk;
+}
+
 function peringatanTercapai(d) {
-  // JUJUR (19Okt26): kalau kalibrasi tidak mencapai target (biasanya
-  // kombinasi koefisien terlalu ekstrem untuk skala Likert), katakan
-  // terus terang + beri jalan keluar, jangan biarkan user bingung.
+  // JUJUR dan MENENANGKAN (30Nov26): data yang sudah dibuat tetap benar
+  // dan bisa dipakai. Yang belum tercapai hanyalah angka yang diminta
+  // (target), bukan datanya yang salah. Kalimat penenang di AWAL.
   if (d.tercapai !== false) return '';
+  const buruk = jalurTerburuk(d);
+  if (SESUAIKAN_MENTOK) {
+    const baris = buruk
+      ? ` Angka terdekat yang bisa dicapai untuk ${aman(buruk.judul)} adalah ${fmtB(buruk.terbaca, 2)} (kamu minta ${fmtB(buruk.diminta, 2)}).`
+      : '';
+    return `<div class="catatan merah" style="margin-top:10px">
+    ${ikonKecil('alert-triangle', 16)}
+    <div><strong>Data ini tetap benar dan bisa dipakai.<\/strong>
+    Sudah dicoba 2 kali menyesuaikan, kombinasi ini tetap tidak bisa tercapai sepenuhnya.${baris}
+    Pakai saja data ini, karena angka yang terbaca inilah yang nanti muncul di SPSS.<\/div>
+  <\/div>`;
+  }
+  const baris = buruk
+    ? ` ${aman(buruk.judul)} kamu minta ${fmtB(buruk.diminta, 2)}, yang keluar ${fmtB(buruk.terbaca, 2)}, selisih ${fmtB(buruk.selisih, 2)}.`
+    : ` Selisih terbesar ${fmtB(d.galat_maks, 3)}.`;
   return `<div class="catatan merah" style="margin-top:10px">
     ${ikonKecil('alert-triangle', 16)}
-    <div><strong>Target belum tercapai sepenuhnya<\/strong> (selisih terbesar
-    ${fmtB(d.galat_maks, 3)}). Kombinasi angka yang diminta terlalu ekstrem
-    untuk skala 1–5 — coba kecilkan salah satu koefisien, lalu buat ulang.<\/div>
+    <div><strong>Data ini tetap benar dan bisa dipakai.<\/strong>
+    Yang belum tercapai hanyalah angka yang kamu minta, bukan datanya yang salah.${baris}
+    Kombinasi ini terlalu besar untuk skala 1–5, jadi tidak bisa dipenuhi semua sekaligus.
+    Angka yang terbaca inilah yang nanti muncul di SPSS, jadi data ini tetap bisa dipakai apa adanya.
+    Kalau kamu mau angkanya lebih dekat ke yang diminta, tekan tombol di bawah. Ini pilihan, bukan keharusan.
+    <div style="margin-top:10px"><button type="button" class="tb tb-utama tombol-sesuaikan" onclick="sesuaikanOtomatis(this)">Sesuaikan otomatis dan buat ulang<\/button><\/div><\/div>
   <\/div>`;
+}
+
+function faktorSesuaikan() {
+  // Faktor pengecil proporsional (30Nov26): semua angka diminta dikali f
+  // yang sama, jadi rasio antar jalur tetap. f dihitung dari rumus efek
+  // total per model (sama dengan yang dipakai kalibrasi) + batas tiap
+  // koefisien tunggal. Bila tidak ada yang melewati batas, f = 0,8.
+  const daftar = spesifikasiSliderJalur();
+  const kunci = daftar ? daftar.map(s => s.key)
+    : ((JALUR_UI[JALUR_AKTIF] || {}).paths || []).map(q => q.key);
+  const v = {};
+  kunci.forEach(k => { v[k] = _nilaiJalur(k, 0); });
+  const abs = (x) => Math.abs(x || 0);
+  let maksBeta = 0;
+  kunci.forEach(k => { maksBeta = Math.max(maksBeta, abs(v[k])); });
+  let maksTotal = 0;
+  const model = JALUR_AKTIF;
+  const k = (xAktifJalur() || [1]).length;
+  if (model === 'mediasi') {
+    const b = v['b'] || 0;
+    for (let i = 1; i <= k; i++) {
+      maksTotal = Math.max(maksTotal, abs((v['langsung' + i] || 0) + (v['a' + i] || 0) * b));
+    }
+  } else if (model === 'mediasi-paralel') {
+    const b1 = v['b1'] || 0, b2 = v['b2'] || 0;
+    for (let i = 1; i <= k; i++) {
+      maksTotal = Math.max(maksTotal, abs((v['langsung' + i] || 0)
+        + (v['a1_' + i] || 0) * b1 + (v['a2_' + i] || 0) * b2));
+    }
+  } else if (model === 'mediasi-berjenjang') {
+    const d = v['d'] || 0, b1 = v['b1'] || 0, b2 = v['b2'] || 0;
+    for (let i = 1; i <= k; i++) {
+      maksTotal = Math.max(maksTotal, abs((v['langsung' + i] || 0)
+        + (v['a1_' + i] || 0) * b1 + (v['a1_' + i] || 0) * d * b2));
+    }
+  } else if (model === 'mediasi-campuran') {
+    maksTotal = Math.max(maksTotal, abs((v['langsung'] || 0)
+      + (v['a1'] || 0) * (v['b1'] || 0) + (v['a2'] || 0) * (v['b2'] || 0)
+      + (v['a1'] || 0) * (v['d'] || 0) * (v['b2'] || 0)));
+  }
+  // Model lain (moderasi dkk.): hanya batas koefisien tunggal.
+  let f = 1;
+  if (maksTotal > 0) f = Math.min(f, 0.85 / maksTotal);
+  if (maksBeta > 0) f = Math.min(f, 0.85 / maksBeta);
+  if (f >= 1) f = 0.8;
+  return f;
+}
+
+function terapkanFaktor(f) {
+  // Tulis nilai baru ke JALUR_NILAI DAN ke slider di layar (langsung ke
+  // elemennya, bukan bangun ulang. Bangun ulang untuk model non-mediasi
+  // menimpa nilai dengan default). Dibulatkan ke langkah slider 0,05
+  // supaya angka di slider sama persis dengan yang dikirim.
+  const daftar = spesifikasiSliderJalur();
+  const kunci = daftar ? daftar.map(s => s.key)
+    : ((JALUR_UI[JALUR_AKTIF] || {}).paths || []).map(q => q.key);
+  const wadah = el('jalur-slider');
+  kunci.forEach(kunciSlider => {
+    const lama = _nilaiJalur(kunciSlider, 0);
+    let baru = Math.round((lama * f) / 0.05) * 0.05;
+    baru = Math.max(-1, Math.min(1, baru));
+    baru = Math.round(baru * 100) / 100;
+    JALUR_NILAI[kunciSlider] = baru;
+    if (wadah) {
+      const sld = wadah.querySelector(`input[data-jalur="${kunciSlider}"]`);
+      if (sld) sld.value = fmtB(baru, 2);
+      const lab = wadah.querySelector(`.jalur-nilai[data-untuk="${kunciSlider}"]`);
+      if (lab) lab.textContent = fmtB(baru, 2);
+    }
+  });
+  segarkanChipPrediksi();
+  segarkanInfoJalur();
+}
+
+async function sesuaikanOtomatis(btn) {
+  // Tombol di kotak merah: kecilkan semua angka diminta secara
+  // proporsional, lalu buat ulang. Maksimal 2 kali percobaan. Sesudah
+  // itu berhenti dan katakan jujur. Tidak pernah berpura-pura berhasil.
+  if (!JALUR_AKTIF || SESUAIKAN_JALAN) return;
+  SESUAIKAN_JALAN = true;
+  SESUAIKAN_MENTOK = false;
+  const tombolAsli = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = 'Menyesuaikan…'; }
+  try {
+    for (let percobaan = 1; percobaan <= 2; percobaan++) {
+      const f = percobaan === 1 ? faktorSesuaikan() : 0.8;
+      terapkanFaktor(f);
+      const d = await buatDataJalur();
+      if (!d) return; // generate gagal (mis. jaringan). Berhenti.
+      if (d.tercapai !== false) return; // berhasil, kotak merah hilang.
+      // Masih merah: tombol baru hasil render ulang ikut dinonaktifkan
+      // selama alur berjalan, supaya tidak bisa diklik dua kali.
+      const baru = document.querySelector('#jalur-hasil .tombol-sesuaikan');
+      if (baru) { baru.disabled = true; baru.innerHTML = 'Menyesuaikan…'; }
+    }
+    SESUAIKAN_MENTOK = true;
+    if (HASIL_JALUR_TERAKHIR) tampilkanHasilJalur(HASIL_JALUR_TERAKHIR);
+  } finally {
+    SESUAIKAN_JALAN = false;
+    if (btn) { btn.disabled = false; btn.innerHTML = tombolAsli; }
+  }
 }
 
 function jalurPerX(px, berjenjang, model, nX, xi) {
@@ -3027,10 +3360,28 @@ function gambarHasilModerasi(d) {
 }
 
 // Kirim setelan jalur ke server
-if (el('jalur-tombol')) {
-el('jalur-tombol').addEventListener('click', async () => {
+function tampilkanHasilJalur(d) {
+  // Render hasil generate ke kotak hasil (dipakai tombol Buatkan data dan
+  // tombol Sesuaikan, satu tempat, supaya keduanya selalu sama).
+  const kotak = el('jalur-hasil');
+  kotak.classList.remove('sembunyi');
+  const _rc = (JALUR_UI[JALUR_AKTIF] || {}).render;
+  kotak.innerHTML = _rc === 'mediasi' ? gambarHasilMediasi(d)
+    : _rc === 'moderasi' ? gambarHasilModerasi(d)
+    // Berjenjang X jamak (30Nov26): analisisnya jalur umum (persamaan),
+    // jadi rendernya ikut umum, bukan gambarHasilBerjenjang (bentuk
+    // hasilnya beda: tidak ada kunci a/d/b/cp tunggal).
+    : _rc === 'berjenjang' ? (d.banyak_x ? gambarHasilUmum(d) : gambarHasilBerjenjang(d))
+    : gambarHasilUmum(d);
+  // FIX 9Nov26: addon info di jalur juga
+  kotak.innerHTML += _renderAddonInfo(d);
+  return kotak;
+}
+
+async function buatDataJalur() {
   const btn = el('jalur-tombol');
-  if (!JALUR_AKTIF) return;
+  if (!JALUR_AKTIF || !btn) return null;
+  SESUAIKAN_MENTOK = false; // generate baru: pesan jujur lama tidak berlaku
   btn.disabled = true;
   const asli = btn.innerHTML;
   btn.innerHTML = 'Menghitung…';
@@ -3045,9 +3396,21 @@ el('jalur-tombol').addEventListener('click', async () => {
     cfg.names.forEach(q => { nama[q.key] = (JALUR_NAMA[q.key] || '').trim() || q.def; });
     // (30Nov26) nama X tambahan di mediasi dinamis — kunci tetap x2..x8.
     if (jalurMediasiX()) for (let i = 2; i <= JUMLAH_X; i++) nama['x' + i] = (JALUR_NAMA['x' + i] || '').trim() || ('X' + i);
+    // (30Nov26) spek server 1X paralel/berjenjang membaca kunci bersama
+    // (a1, a2, langsung), sedangkan slider mengirim kunci per X (a1_1,
+    // a2_1, langsung1). Kirim juga aliasnya supaya slider 1X tidak
+    // diam-diam diabaikan server (dipakai default). Hanya 1X: untuk X
+    // jamak, kunci bersama adalah jatuh-bila-tidak-ada dan tidak boleh
+    // ditimpa nilai X1.
+    if ((JALUR_AKTIF === 'mediasi-paralel' || JALUR_AKTIF === 'mediasi-berjenjang')
+        && daftarSlider && xAktifJalur().length === 1) {
+      if (params['a1_1'] !== undefined) params['a1'] = params['a1_1'];
+      if (params['a2_1'] !== undefined) params['a2'] = params['a2_1'];
+      if (params['langsung1'] !== undefined) params['langsung'] = params['langsung1'];
+    }
     // SATU tabel butir (29Nov26): jumlah pertanyaan X/M/Z/Y dari tabel yang sama
     const paket = paketJalur();
-    if (paket.salah) { alert(paket.salah); return; }
+    if (paket.salah) { alert(paket.salah); return null; }
     const r = await fetch('/api/buat-data/jalur', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
@@ -3065,19 +3428,10 @@ el('jalur-tombol').addEventListener('click', async () => {
     let d = null;
     try { d = await r.json(); } catch (e) { d = null; }
     if (!r.ok) throw new Error((d && d.detail) || ('Gagal (HTTP ' + r.status + ')'));
-    const kotak = el('jalur-hasil');
-    kotak.classList.remove('sembunyi');
-    const _rc = (JALUR_UI[JALUR_AKTIF] || {}).render;
-    kotak.innerHTML = _rc === 'mediasi' ? gambarHasilMediasi(d)
-      : _rc === 'moderasi' ? gambarHasilModerasi(d)
-      // Berjenjang X jamak (30Nov26): analisisnya jalur umum (persamaan),
-      // jadi rendernya ikut umum — bukan gambarHasilBerjenjang (bentuk
-      // hasilnya beda: tidak ada kunci a/d/b/cp tunggal).
-      : _rc === 'berjenjang' ? (d.banyak_x ? gambarHasilUmum(d) : gambarHasilBerjenjang(d))
-      : gambarHasilUmum(d);
-    // FIX 9Nov26: addon info di jalur juga
-    kotak.innerHTML += _renderAddonInfo(d);
+    HASIL_JALUR_TERAKHIR = d;
+    const kotak = tampilkanHasilJalur(d);
     kotak.scrollIntoView({behavior: 'smooth', block: 'start'});
+    return d;
   } catch (e) {
     const kotak = el('jalur-hasil');
     kotak.classList.remove('sembunyi');
@@ -3086,11 +3440,16 @@ el('jalur-tombol').addEventListener('click', async () => {
     pesan.textContent = 'Belum bisa dibuat: ' + (e.message || 'coba lagi sebentar.');
     kotak.innerHTML = '';
     kotak.appendChild(pesan);
+    HASIL_JALUR_TERAKHIR = null;
+    return null;
   } finally {
     btn.disabled = false;
     btn.innerHTML = asli;
   }
-});
+}
+
+if (el('jalur-tombol')) {
+  el('jalur-tombol').addEventListener('click', () => { buatDataJalur(); });
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
