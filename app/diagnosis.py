@@ -591,6 +591,281 @@ def periksa_pls(df: pd.DataFrame, konstruk: dict[str, list[str]],
             'n': int(len(df))}
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# 2b. PLS-SEM ARTIKEL (X → M → Y) — backend produksi artikel (Boss 30Nov26)
+# ═══════════════════════════════════════════════════════════════════════════
+# SUMBER KEBENARAN: pls_artikel3.py + pls_tambahan_artikel3.py — skrip
+# yang menghasilkan hasil_pls_artikel3.json. Porting SETIA, bukan tulis
+# ulang: PLS path weighting Mode A, 300 iterasi, toleransi 1e-7,
+# bootstrap 5000, f2, VIF dalam, Q2 blindfolding jarak omisi 7.
+#
+# ⚠️ JEBAKAN YANG SUDAH DIVERIFIKASI (30Nov26, /tmp/pls_ref):
+#   · Skrip utama MENGHITUNG f2/VIF/Q2 dari SKOR PLS — TAPI skrip
+#     tambahan MENIMPA ketiganya dari SKOR BERBOBOT LOADING, dan angka
+#     JSON FINAL adalah yang tambahan (f2 X_M 1.619 bukan 1.628,
+#     VIF 2.619 bukan 2.628, R2_M 0.618 bukan 0.620). Fungsi ini memakai
+#     versi tambahan — JANGAN pakai versi skrip utama untuk ketiganya.
+#   · Bagian Q2 skrip utama CRASH (IndexError: Z sudah jadi numpy lalu
+#     dipakai Z[items]) — Q2 di sini memakai versi tambahan yang jalan.
+#   · Cronbach skrip utama punya cabang `if False else` — yang hidup
+#     hanya rumus baku k/(k-1)·(1 − Σvar butir / var total).
+# Modelnya TETAP X → M → Y (sama untuk Artikel 1, 2, 3); yang GENERIK
+# hanya NAMA KOLOM tiap konstruk (blocks {"X": [...], "M": [...],
+# "Y": [...]}). Seed bootstrap bisa diisi (bawaan 20261126, sama dengan
+# skrip, supaya Artikel 3 terulang persis).
+def _pls_artikel_sekali(data, bpos, names, cols):
+    """Satu putaran PLS path weighting Mode A (porting pls_once)."""
+    n, p = data.shape
+    W = np.ones((p, 3))
+    S = np.column_stack([data[:, bpos[k]].mean(axis=1) for k in names])
+    S = (S - S.mean(0)) / S.std(0, ddof=0)
+
+    def _ols(y, Xd):
+        b, *_ = np.linalg.lstsq(Xd, y, rcond=None)
+        return b
+
+    for _ in range(300):
+        E = np.zeros((3, 3))
+        C = np.corrcoef(S.T)
+        E[0, 1] = C[0, 1]
+        E[0, 2] = C[0, 2]
+        E[1, 0] = _ols(S[:, 1], S[:, [0]])[0]
+        E[1, 2] = C[1, 2]
+        b = _ols(S[:, 2], S[:, [0, 1]])
+        E[2, 0], E[2, 1] = b[0], b[1]
+        inner = np.zeros_like(S)
+        for j in range(3):
+            inner[:, j] = S @ E[j, :]
+        inner = (inner - inner.mean(0)) / inner.std(0, ddof=0)
+        Wnew = np.zeros((p, 3))
+        for j, k in enumerate(names):
+            for c in bpos[k]:
+                Wnew[c, j] = np.dot(data[:, c], inner[:, j]) / n
+        Snew = np.zeros_like(S)
+        for j, k in enumerate(names):
+            Snew[:, j] = data[:, bpos[k]] @ Wnew[bpos[k], j]
+        Snew = (Snew - Snew.mean(0)) / Snew.std(0, ddof=0)
+        if np.max(np.abs(Snew - S)) < 1e-7:
+            S, W = Snew, Wnew
+            break
+        S, W = Snew, Wnew
+    loadings = {}
+    for j, k in enumerate(names):
+        for c in bpos[k]:
+            loadings[cols[c]] = float(np.corrcoef(data[:, c], S[:, j])[0, 1])
+    return S, W, loadings
+
+
+def _pls_artikel_struktural(S):
+    """Jalur struktural dari skor laten PLS (porting structural)."""
+    X, M, Y = S[:, 0], S[:, 1], S[:, 2]
+    b_mx = np.dot(X, M) / np.dot(X, X)
+    r2_m = b_mx ** 2
+    A = np.column_stack([X, M])
+    b, *_ = np.linalg.lstsq(A, Y, rcond=None)
+    yhat = A @ b
+    r2_y = 1 - ((Y - yhat) ** 2).sum() / ((Y - Y.mean()) ** 2).sum()
+    indirect = b_mx * b[1]
+    total = b[0] + indirect
+    return {"a_X_M": float(b_mx), "b_M_Y": float(b[1]),
+            "c_X_Y": float(b[0]), "indirect": float(indirect),
+            "total": float(total), "R2_M": float(r2_m),
+            "R2_Y": float(r2_y)}
+
+
+def _pls_artikel_r2(y, Xd):
+    """R2 OLS biasa (dipakai f2 dari skor berbobot loading)."""
+    b, *_ = np.linalg.lstsq(Xd, y, rcond=None)
+    yh = Xd @ b
+    return float(1 - ((y - yh) ** 2).sum() / ((y - y.mean()) ** 2).sum())
+
+
+def _pls_artikel_q2(target, Zdf, blocks, cols, loadings, n):
+    """Q2 blindfolding jarak omisi 7 (porting pls_tambahan_artikel3.py)."""
+    D = 7
+    items = blocks[target]
+    sse, sso = 0.0, 0.0
+    for d in range(D):
+        Zmask = Zdf.copy()
+        mask = np.zeros((n, len(items)), dtype=bool)
+        for i in range(n):
+            for j in range(len(items)):
+                if (i * len(cols) + cols.index(items[j])) % D == d:
+                    mask[i, j] = True
+        Zmask.loc[:, items] = Zdf[items].values * (~mask)
+        sc = {}
+        for k, it in blocks.items():
+            w = np.array([loadings[c] for c in it])
+            Zm = Zmask[it].values
+            s = Zm @ w / w.sum()
+            sc[k] = (s - s.mean()) / (s.std(ddof=0) or 1)
+        if target == "M":
+            b = float(np.dot(sc["X"], sc["M"]) / np.dot(sc["X"], sc["X"]))
+            pred = b * sc["X"]
+        else:
+            A = np.column_stack([sc["X"], sc["M"]])
+            b, *_ = np.linalg.lstsq(A, sc["Y"], rcond=None)
+            pred = A @ b
+        for j, c in enumerate(items):
+            obs = Zdf[c].values[mask[:, j]]
+            pr = pred[mask[:, j]] * loadings[c]
+            sse += float(((obs - pr) ** 2).sum())
+            sso += float((obs ** 2).sum())
+    return round(1 - sse / sso, 3)
+
+
+def periksa_pls_artikel(df: pd.DataFrame, blocks: dict[str, list[str]],
+                        seed: int = 20261126) -> dict[str, Any]:
+    """PLS-SEM artikel X → M → Y — JSON lengkap seperti hasil_pls_artikel3.json.
+
+    blocks: {"X": [butir…], "M": [butir…], "Y": [butir…]} — nama kolom
+    bebas (Artikel 3: KD/BO/IO; Artikel 1/2: X/M/Y bernomor). Modelnya
+    tetap: X → M, X → Y, M → Y; hipotesis H1-H4; bootstrap 5000.
+    """
+    from scipy.stats import norm
+
+    names = ['X', 'M', 'Y']
+    if not isinstance(blocks, dict):
+        raise GagalBaca('Blocks harus berisi X, M, dan Y beserta butirnya.')
+    for k in names:
+        butir = blocks.get(k)
+        if not isinstance(butir, list) or len(butir) < 2:
+            ada = len(butir) if isinstance(butir, list) else 0
+            raise GagalBaca(
+                f'Konstruk {k} butuh minimal 2 butir — sekarang {ada}.')
+    cols = [c for k in names for c in blocks[k]]
+    hilang = [c for c in cols if c not in df.columns]
+    if hilang:
+        raise GagalBaca(
+            'Kolom ini tidak ada di berkas: ' + ', '.join(hilang[:5]) +
+            (' …' if len(hilang) > 5 else '') +
+            '. Periksa lagi nama kolomnya.')
+
+    # Bersihkan: hanya butir terpakai, hanya angka, buang baris kosong.
+    mentah = df[cols].apply(pd.to_numeric, errors='coerce').dropna()
+    n = len(mentah)
+    if n < 20:
+        raise GagalBaca(
+            f'Setelah dibersihkan tinggal {n} baris — minimal 20 baris '
+            f'untuk bootstrap.')
+
+    # Standardisasi (ddof=0, seperti skrip) + skor PLS.
+    Zdf = (mentah[cols] - mentah[cols].mean()) / mentah[cols].std(ddof=0)
+    Z = Zdf.values
+    colpos = {c: i for i, c in enumerate(cols)}
+    bpos = {k: [colpos[c] for c in blocks[k]] for k in names}
+    S, _W, loadings = _pls_artikel_sekali(Z, bpos, names, cols)
+
+    def _cronbach(items):
+        Xd = items
+        k = Xd.shape[1]
+        return float(k / (k - 1) * (1 - Xd.var(axis=0, ddof=1).sum()
+                                    / Xd.sum(axis=1).var(ddof=1)))
+
+    res: dict[str, Any] = {"n": int(n), "loadings": loadings,
+                           "constructs": {}}
+    for j, k in enumerate(names):
+        items = [loadings[c] for c in blocks[k]]
+        lam = np.array(items)
+        cr = float(lam.sum() ** 2 / (lam.sum() ** 2 + (1 - lam ** 2).sum()))
+        ave = float((lam ** 2).mean())
+        raw = mentah[blocks[k]].values.astype(float)
+        alpha = _cronbach(raw)
+        res["constructs"][k] = {
+            "items": list(blocks[k]), "loadings": items,
+            "CR": round(cr, 3), "AVE": round(ave, 3),
+            "Cronbach": round(alpha, 3),
+            "mean": round(float(mentah[blocks[k]].values.mean()), 2),
+            "sd": round(float(mentah[blocks[k]].values.std()), 2)}
+
+    def _htmt(a, b):
+        A = mentah[blocks[a]].values.astype(float)
+        B = mentah[blocks[b]].values.astype(float)
+        cors = []
+        for i in range(A.shape[1]):
+            for j in range(B.shape[1]):
+                cors.append(np.corrcoef(A[:, i], B[:, j])[0, 1])
+        het = np.mean(cors)
+
+        def _monotrait(Xd):
+            cs = []
+            for i in range(Xd.shape[1]):
+                for j in range(i + 1, Xd.shape[1]):
+                    cs.append(np.corrcoef(Xd[:, i], Xd[:, j])[0, 1])
+            return np.mean(cs)
+
+        return float(het / np.sqrt(_monotrait(A) * _monotrait(B)))
+
+    res["HTMT"] = {"X-M": round(_htmt("X", "M"), 3),
+                   "X-Y": round(_htmt("X", "Y"), 3),
+                   "M-Y": round(_htmt("M", "Y"), 3)}
+
+    struct = _pls_artikel_struktural(S)
+    res["structural"] = {k: round(v, 3) for k, v in struct.items()}
+
+    # Bootstrap 5000 (seed bawaan = skrip, supaya Artikel 3 terulang).
+    B = 5000
+    boots = []
+    rng = np.random.default_rng(seed)
+    for _ in range(B):
+        idxb = rng.integers(0, n, n)
+        try:
+            Sb, _, _ = _pls_artikel_sekali(Z[idxb], bpos, names, cols)
+            boots.append(_pls_artikel_struktural(Sb))
+        except Exception:                                  # noqa: BLE001
+            continue                                        # putaran gagal dilewati
+    if not boots:
+        raise GagalBaca('Bootstrap gagal di semua putaran — datanya '
+                        'mungkin terlalu seragam. Periksa lagi datanya.')
+    boots_df = pd.DataFrame(boots)
+
+    def _boot_stats(key, est):
+        se = float(boots_df[key].std(ddof=1))
+        t = float(est / se) if se else 0
+        p = float(2 * (1 - norm.cdf(abs(t))))
+        return {"estimate": round(est, 3), "se": round(se, 3),
+                "t": round(t, 3), "p": round(p, 4),
+                "ci95": [round(float(boots_df[key].quantile(0.025)), 3),
+                         round(float(boots_df[key].quantile(0.975)), 3)]}
+
+    res["bootstrap_B"] = int(len(boots_df))
+    res["hypotheses"] = {
+        "H1_X_Y": _boot_stats("c_X_Y", struct["c_X_Y"]),
+        "H2_X_M": _boot_stats("a_X_M", struct["a_X_M"]),
+        "H3_M_Y": _boot_stats("b_M_Y", struct["b_M_Y"]),
+        "H4_indirect": _boot_stats("indirect", struct["indirect"]),
+    }
+
+    # ── f2, VIF dalam, Q2, R2_check — SKOR BERBOBOT LOADING (tambahan) ──
+    # ⚠️ JANGAN hitung dari skor PLS (S) — itu memberi f2 X_M 1.628 dan
+    # VIF 2.628, BUKAN angka final JSON (1.619 / 2.619).
+    skor = {}
+    for k, items in blocks.items():
+        w = np.array([loadings[c] for c in items])
+        s = (Zdf[items].values @ w) / w.sum()
+        skor[k] = (s - s.mean()) / s.std(ddof=0)
+    X, M, Y = skor["X"], skor["M"], skor["Y"]
+    r2_m = _pls_artikel_r2(M, X.reshape(-1, 1))
+    r2_y = _pls_artikel_r2(Y, np.column_stack([X, M]))
+    r2_y_tanpa_x = _pls_artikel_r2(Y, M.reshape(-1, 1))
+    r2_y_tanpa_m = _pls_artikel_r2(Y, X.reshape(-1, 1))
+    res["f2"] = {
+        "X_M": round((r2_m - 0) / (1 - r2_m), 3),
+        "X_Y": round((r2_y - r2_y_tanpa_x) / (1 - r2_y), 3),
+        "M_Y": round((r2_y - r2_y_tanpa_m) / (1 - r2_y), 3),
+    }
+    r_xm = float(np.corrcoef(X, M)[0, 1])
+    res["VIF_dalam"] = {"X_M": 1.0,
+                        "X_Y": round(1 / (1 - r_xm ** 2), 3),
+                        "M_Y": round(1 / (1 - r_xm ** 2), 3)}
+    res["Q2_blindfolding_D7"] = {
+        "M": _pls_artikel_q2("M", Zdf, blocks, cols, loadings, n),
+        "Y": _pls_artikel_q2("Y", Zdf, blocks, cols, loadings, n),
+    }
+    res["R2_check"] = {"R2_M": round(r2_m, 3), "R2_Y": round(r2_y, 3)}
+    return res
+
+
 def _korelasi_konstruk(hasil: list[dict], K: pd.DataFrame
                        ) -> dict[tuple[str, str], float]:
     """Korelasi ANTAR konstruk (skor total) — dasar Fornell & HTMT.
