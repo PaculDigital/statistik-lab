@@ -102,6 +102,18 @@ nav.utama a.aktif { background: var(--teal-terang); color: var(--teal); font-wei
 .tb-sekunder { background: var(--kertas); color: var(--tinta); border-color: var(--garis); }
 .tb-sekunder:hover { background: var(--kertas-3); }
 .tb-kecil { padding: 6px 11px; font-size: 12.5px; }
+/* ── Tombol stepper slider (30Nov26, UI mobile) ───────────────────────
+   Tombol −/+ di samping slider: area sentuh 44×44px supaya mudah
+   diketuk jari. Dipakai slider jalur, responden, jumlah X, dan β klasik. */
+.tb-stepper {
+  flex: 0 0 auto; width: 44px; min-width: 44px; height: 44px;
+  padding: 0; font-size: 22px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.baris-stepper { display: inline-flex; align-items: center; gap: 6px; }
+/* Kotak angka di samping slider: bisa diketuk dan diketik langsung. */
+input.jalur-nilai { width: 68px; text-align: center; }
+input#x-nilai { width: 60px; text-align: center; }
 .tb:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 
 /* ── Kartu ────────────────────────────────────────────────────────────── */
@@ -230,7 +242,8 @@ input[type=number]:focus, input[type=text]:focus, select:focus {
    ═══════════════════════════════════════════════════════════════════════ */
 input[type=range] {
   width: 100%;
-  height: 28px;                 /* cukup memuat kenop 19px + border 3px */
+  height: 44px;                 /* (30Nov26) kotak 44px: muat kenop 28px
+                                   + border 3px, dan jadi area sentuh jari */
   border-radius: 999px;
   appearance: none;
   -webkit-appearance: none;
@@ -239,28 +252,31 @@ input[type=range] {
   margin: 0;
   padding: 0;
   display: block;
+  /* (30Nov26) geser slider tidak boleh ikut menggeser halaman:
+     gerakan horizontal milik slider, vertikal tetap menggulir halaman. */
+  touch-action: pan-y;
 }
 /* Jalur slider — garis yang DILIHAT user sebagai "jalan" kenop */
 input[type=range]::-webkit-slider-runnable-track {
-  height: 6px; border-radius: 999px;
+  height: 8px; border-radius: 999px;
   background: var(--kertas-3);
   border: 1px solid var(--garis);
 }
 input[type=range]::-moz-range-track {
-  height: 6px; border-radius: 999px;
+  height: 8px; border-radius: 999px;
   background: var(--kertas-3);
   border: 1px solid var(--garis);
 }
 input[type=range]::-webkit-slider-thumb {
   appearance: none; -webkit-appearance: none;
-  width: 22px; height: 22px; border-radius: 50%;
+  width: 28px; height: 28px; border-radius: 50%;
   background: var(--teal); border: 3px solid var(--kertas);
   box-shadow: 0 1px 4px rgba(43,39,34,.3); cursor: grab;
-  /* tarik kenop ke tengah jalur (jalur 6px, kenop 22px → -8px) */
-  margin-top: -8px;
+  /* tarik kenop ke tengah jalur (jalur 8px, kenop 28px → -10px) */
+  margin-top: -10px;
 }
 input[type=range]::-moz-range-thumb {
-  width: 22px; height: 22px; border-radius: 50%; background: var(--teal);
+  width: 28px; height: 28px; border-radius: 50%; background: var(--teal);
   border: 3px solid var(--kertas); cursor: grab;
 }
 
@@ -641,12 +657,12 @@ footer.kaki {
     min-height: 44px; font-size: 16px;   /* 16px = cegah zoom otomatis di iOS */
   }
   input[type="range"] {
-    min-height: 0; height: 34px;         /* slider tidak ikut aturan 44px */
+    min-height: 0; height: 44px;         /* slider tidak ikut aturan 44px */
   }
   input[type="range"]::-webkit-slider-thumb {
-    width: 26px; height: 26px; margin-top: -10px;
+    width: 28px; height: 28px; margin-top: -10px;
   }
-  input[type="range"]::-webkit-slider-runnable-track { height: 6px; }
+  input[type="range"]::-webkit-slider-runnable-track { height: 8px; }
 
   /* ── 8. Langkah alur (stepper) ─────────────────────────────────────── */
   /* Di HP: VERTIKAL ke bawah — supaya semua langkah terlihat, tidak ada
