@@ -1,13 +1,16 @@
 {% extends 'dasar.html' %}
 {% block isi %}
 
-<div style="max-width:760px">
+<div class="halaman-buat" style="max-width:760px">
   <span class="eyebrow amber">{{ ikon('flask-conical', 13) }} BUAT DATA</span>
   <h1>Rancang data, lihat hasilnya lebih dulu.</h1>
+  <details class="lipat-info" open>
+    <summary>Penjelasan</summary>
   <p class="besar">
     Setel koefisien setiap jalur, dan alat ini memberi tahu <strong>apakah
     hasilnya akan signifikan</strong> — sebelum kamu buka SPSS.
   </p>
+  </details>
 </div>
 
 {# ═══════════════════════════════════════════════════════════════════════════
@@ -265,10 +268,13 @@
     <div class="medan" id="blok-butir-satu" style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--garis)">
       <label>{{ ikon('clipboard-list', 14) }} Jumlah pertanyaan per variabel
         <span class="petunjuk">satu tabel untuk semua model</span></label>
+      <details class="lipat-info" open>
+        <summary>Penjelasan</summary>
       <p class="samar" style="font-size:12.5px;margin:6px 0 8px">
         Isi berbeda tiap variabel sesuai kuesioner asli.
         <strong>0 = variabel tidak dipakai</strong>, kosong = pakai default 3,
         2–15 = jumlah pertanyaan.</p>
+      </details>
       <table id="tabel-satu" style="width:100%;border-collapse:collapse;margin-top:8px;font-size:13px">
         <thead>
           <tr style="border-bottom:1px solid var(--garis)">
@@ -330,11 +336,14 @@
   <div>
     <div class="kartu" id="kartu-beta">
       <span class="eyebrow">{{ ikon('table', 13) }} Koefisien per jalur</span>
+      <details class="lipat-info" open>
+        <summary>Penjelasan</summary>
       <p style="font-size:13.5px">
         Isi nama variabel dan besar pengaruhnya (β). Kolom paling kanan
         langsung memberi tahu pengaruh itu nanti <strong>signifikan atau tidak</strong>
         pada jumlah responden yang kamu pilih.
       </p>
+      </details>
       <div id="tabel-jalur"></div>
 
       <div class="baris-antara renggang" style="padding-top:15px;border-top:1px solid var(--garis)">
@@ -395,11 +404,14 @@
     <div class="kepala-judul">
       <span class="eyebrow">{{ ikon('users', 13) }} Banding Kelompok (MANOVA)</span>
       <h2 style="margin:6px 0 4px">Kelompok mana yang mau dibandingkan?</h2>
+      <details class="lipat-info" open>
+        <summary>Penjelasan</summary>
       <p class="samar" style="font-size:13.5px;margin:0">
         Mesin akan <strong>membangun data</strong> untuk beberapa kelompok
         sekaligus, lalu <strong>menguji</strong> apakah kelompok itu berbeda
         pada <strong>semua variabel hasil bersamaan</strong>.
       </p>
+      </details>
     </div>
 
     <div class="pilih-kisi">
@@ -438,6 +450,8 @@
       </label>
     </div>
 
+    <details class="lipat-info" open>
+      <summary>Penjelasan</summary>
     <div class="catatan renggang">
       {{ ikon('info', 16) }}
       <div>
@@ -453,6 +467,7 @@
         kelihatan sah padahal meleset).</span>
       </div>
     </div>
+    </details>
 
     {{ ikon('users', 0) }}
     <p id="mn-info" class="samar" style="font-size:12.5px;margin:8px 0 0"></p>
@@ -479,22 +494,31 @@
     <div class="kepala-judul">
       <span class="eyebrow" id="jalur-eyebrow">{{ ikon('git-branch', 13) }} Model Jalur</span>
       <h2 style="margin:6px 0 4px" id="jalur-judul">Model jalur</h2>
+      <details class="lipat-info" open>
+        <summary>Penjelasan</summary>
       <p class="samar" style="font-size:13.5px;margin:0" id="jalur-ket"></p>
+      </details>
     </div>
 
     <div class="kartu">
       <span class="eyebrow">{{ ikon('list', 13) }} Nama variabel</span>
+      <details class="lipat-info" open>
+        <summary>Penjelasan</summary>
       <p class="samar" style="font-size:13px;margin:6px 0 10px">
         Isi sesuai penelitianmu — nama ini yang muncul di hasil & berkas unduhan.</p>
+      </details>
       <div id="jalur-nama"></div>
       <div id="jalur-nama-x"></div>
     </div>
 
     <div class="kartu">
       <span class="eyebrow">{{ ikon('sliders-horizontal', 13) }} Besar tiap jalur (β)</span>
+      <details class="lipat-info" open>
+        <summary>Penjelasan</summary>
       <p class="samar" style="font-size:13px;margin:6px 0 10px">
         Geser untuk menentukan seberapa kuat tiap jalur. Negatif = melemahkan /
         berlawanan arah.</p>
+      </details>
       <div id="jalur-slider"></div>
       <p class="samar" id="jalur-info" style="margin:10px 0 0;font-size:13px"></p>
     </div>
@@ -508,6 +532,15 @@
     <div id="jalur-hasil" class="sembunyi"></div>
   </div>
 
+</div>
+
+{# ── BAR "BUATKAN DATA" MENEMPEL (1Des26, langkah 3): hanya di HP, tombolnya
+   memanggil tombol asli yang sedang terlihat (klasik/jalur), jadi logika
+   hitungnya tetap satu. Di desktop bar tidak pernah tampil. ── #}
+<div id="bar-buat" class="bar-buat">
+  <button class="tb tb-utama" id="bar-buat-tombol" type="button">
+    {{ ikon('wand-2', 16) }} Buatkan data
+  </button>
 </div>
 
 {% endblock %}
@@ -1075,6 +1108,7 @@ function segarkan() {
 
   // Perbarui label tabel butir per variabel (nama bisa berubah kapan saja)
   bangunTabelSatu();
+  segarkanBarBuat(); // (1Des26, langkah 3) tombol menempel ikut status tombol asli
 }
 
 /* ══ MODE UJI MANDIRI ═══════════════════════════════════════════════════
@@ -4354,5 +4388,60 @@ if (tombolManova) tombolManova.addEventListener('click', jalankanManova);
     'menu regresi TIDAK berlaku di sini. Angka yang dipakai untuk menguji ' +
     'adalah yang TERBACA dari data — bukan setelan.';
 })();
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BAR "BUATKAN DATA" MENEMPEL + INFO DILIPAT (1Des26, langkah 3)
+// Bar hanya tampil di HP (lebar <= 820px) saat ada tombol "Buatkan data"
+// yang terlihat (klasik atau jalur). Tombol bar memanggil tombol asli
+// (.click()), jadi logika hitungnya tetap satu dan tidak diduplikasi.
+// Bar memakai position: fixed di luar semua wadah yang dibangun ulang,
+// jadi ketukan tidak bisa hilang saat slider dibangun ulang (jebakan lama).
+// ═══════════════════════════════════════════════════════════════════════════
+function tombolBuatAsli() {
+  const pj = el('panel-jalur');
+  if (pj && !pj.classList.contains('sembunyi')) return el('jalur-tombol');
+  const bb = el('baris-buat');
+  if (bb && !bb.classList.contains('sembunyi')) return el('tombol-buat');
+  return null; // MANOVA / belum pilih model: tidak ada tombol "Buatkan data"
+}
+
+function segarkanBarBuat() {
+  const bar = el('bar-buat'), tmb = el('bar-buat-tombol');
+  if (!bar || !tmb) return;
+  const asli = tombolBuatAsli();
+  const tampil = !!asli && window.innerWidth <= 820;
+  bar.classList.toggle('tampil', tampil);
+  if (tampil) tmb.disabled = !!asli.disabled;
+}
+
+el('bar-buat-tombol').addEventListener('click', () => {
+  const asli = tombolBuatAsli();
+  const tmb = el('bar-buat-tombol');
+  if (!asli || asli.disabled) { segarkanBarBuat(); return; }
+  // Status menghitung ditampilkan di bar (tombol aslinya di luar layar),
+  // lalu dipulihkan saat tombol asli selesai (finally di handler asli).
+  tmb.disabled = true;
+  tmb.innerHTML = ikonKecil('refresh-cw', 16) + ' Menghitung…';
+  asli.click();
+  const pulih = setInterval(() => {
+    if (!asli.disabled) {
+      clearInterval(pulih);
+      tmb.disabled = false;
+      tmb.innerHTML = ikonKecil('wand-2', 16) + ' Buatkan data';
+      segarkanBarBuat();
+    }
+  }, 150);
+  setTimeout(() => clearInterval(pulih), 60000); // pengaman
+});
+
+window.addEventListener('resize', segarkanBarBuat);
+
+// Info penjelasan dilipat dulu di HP (details tertutup); di desktop tetap
+// terbuka. Hanya blok penjelasan statis yang dilipat; bacaan langsung
+// (chip prediksi, kotak merah, R2, info jalur) tetap kelihatan.
+if (window.matchMedia('(max-width: 820px)').matches) {
+  document.querySelectorAll('.lipat-info').forEach(d => d.removeAttribute('open'));
+}
+segarkanBarBuat();
 </script>
 {% endblock %}
