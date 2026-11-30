@@ -181,9 +181,14 @@ def main() -> int:
     css = open(CSS, encoding='utf-8').read()
     os.makedirs(DIR_UJI, exist_ok=True)
 
-    ip = subprocess.run(['docker', 'inspect', '-f',
-        '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}',
-        'simulasi-olah-data'], capture_output=True, text=True).stdout.strip()
+    # 30Nov26: kontainer kini di DUA jaringan — pola lama menempel dua IP
+    # jadi satu ("172.17.0.10172.22.0.4") sehingga URL fixture mati.
+    # Pisah dengan spasi, lalu ambil IP bridge (172.17.x).
+    _semua_ip = subprocess.run(['docker', 'inspect', '-f',
+        '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}',
+        'simulasi-olah-data'], capture_output=True, text=True).stdout.strip().split()
+    ip = next((x for x in _semua_ip if x.startswith('172.17.')),
+              _semua_ip[0] if _semua_ip else '')
     if not ip:
         print('  ⚠️  kontainer tidak jalan (dibutuhkan untuk menyajikan berkas)')
         return 0
