@@ -261,6 +261,27 @@ def _x_jalur(item_per):
     return ['X'], {'X': v}
 
 
+def _angka_jalur(v, baku=0.0):
+    """float(v) dijepit -0,90..0,90; bukan angka/NaN -> baku."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return baku
+    if v != v:  # NaN
+        return baku
+    return max(-0.90, min(0.90, v))
+
+
+def _target_per_x(params, kunci, baku, xs):
+    """Target koefisien PER X (30Nov26): kunci+'1'..kunci+'k' bila ada,
+    jatuh ke kunci bersama bila tidak — klien lama (satu nilai untuk
+    semua X) tetap jalan. xs = kode X (['X'] atau ['X1', 'X2', ...]).
+    Kembali: {kode_X: nilai}."""
+    bersama = _angka_jalur(params.get(kunci), baku)
+    return {k: _angka_jalur(params.get(f'{kunci}{i}'), bersama)
+            for i, k in enumerate(xs, start=1)}
+
+
 def _cronbach_alpha(mat) -> float:
     """Alpha Cronbach dari matriks item (baris=responden, kolom=butir)."""
     mat = np.asarray(mat, dtype=float)
@@ -838,10 +859,12 @@ def _peran_x_banyak(xs):
 def _spek_paralel_banyak_x(spec_asli, xs):
     """Salinan spek mediasi-paralel untuk X lebih dari satu (30Nov26).
 
-    Tiap X memakai koefisien yang SAMA (a1/a2/b1/b2/langsung dari slider),
-    tapi jalurnya sendiri-sendiri: Xi -> M1 -> Y dan Xi -> M2 -> Y.
-    Persamaan OLS-nya memuat SEMUA X sekaligus, jadi koefisien tiap X
-    adalah parsial (X lain dikendalikan) — sama seperti mediasi_banyak_x.
+    Tiap X memakai targetnya SENDIRI (a1_i/a2_i/langsung_i dari slider
+    per X; kunci bersama a1/a2/langsung dipakai bila kunci per X tidak
+    ada — klien lama tetap jalan), tapi jalurnya sendiri-sendiri:
+    Xi -> M1 -> Y dan Xi -> M2 -> Y. Persamaan OLS-nya memuat SEMUA X
+    sekaligus, jadi koefisien tiap X adalah parsial (X lain
+    dikendalikan) — sama seperti mediasi_banyak_x.
     """
     peran_x = _peran_x_banyak(xs)
     nama_def = dict(spec_asli['nama_def'])
@@ -849,10 +872,16 @@ def _spek_paralel_banyak_x(spec_asli, xs):
         nama_def[f'x{i + 1}'] = xs[i]
 
     def spek(p):
-        jalur = [{'target': 'M1', 'dari': {k: p['a1'] for k in xs}},
-                 {'target': 'M2', 'dari': {k: p['a2'] for k in xs}},
-                 {'target': 'Y', 'dari': {**{k: p['langsung'] for k in xs},
-                                          'M1': p['b1'], 'M2': p['b2']}}]
+        jalur = [{'target': 'M1',
+                  'dari': {k: p.get(f'a1_{i}', p['a1'])
+                           for i, k in enumerate(xs, start=1)}},
+                 {'target': 'M2',
+                  'dari': {k: p.get(f'a2_{i}', p['a2'])
+                           for i, k in enumerate(xs, start=1)}},
+                 {'target': 'Y',
+                  'dari': {**{k: p.get(f'langsung{i}', p['langsung'])
+                              for i, k in enumerate(xs, start=1)},
+                           'M1': p['b1'], 'M2': p['b2']}}]
         return jalur, []
 
     rantai = []
@@ -860,10 +889,10 @@ def _spek_paralel_banyak_x(spec_asli, xs):
         rantai.append({'nama': f'{k}→M1→Y', 'jalur': [k, 'M1', 'Y']})
         rantai.append({'nama': f'{k}→M2→Y', 'jalur': [k, 'M2', 'Y']})
     diminta = {}
-    for k in xs:
-        diminta[('M1', k)] = 'a1'
-        diminta[('M2', k)] = 'a2'
-        diminta[('Y', k)] = 'langsung'
+    for i, k in enumerate(xs, start=1):
+        diminta[('M1', k)] = f'a1_{i}'
+        diminta[('M2', k)] = f'a2_{i}'
+        diminta[('Y', k)] = f'langsung{i}'
     diminta[('Y', 'M1')] = 'b1'
     diminta[('Y', 'M2')] = 'b2'
     baru = dict(spec_asli)
@@ -899,9 +928,9 @@ def _spek_berjenjang_banyak_x(spec_asli, xs):
         rantai.append({'nama': f'{k}→M1→M2→Y',
                        'jalur': [k, 'M1', 'M2', 'Y']})
     diminta = {}
-    for k in xs:
-        diminta[('M1', k)] = 'a1'
-        diminta[('Y', k)] = 'langsung'
+    for i, k in enumerate(xs, start=1):
+        diminta[('M1', k)] = f'a1_{i}'
+        diminta[('Y', k)] = f'langsung{i}'
     diminta[('M2', 'M1')] = 'd'
     diminta[('Y', 'M2')] = 'b2'
     return {'roles': peran_x + [('m1', 'M1'), ('m2', 'M2'), ('y', 'Y')],
@@ -1605,13 +1634,7 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
     nama = dict(nama or {})
 
     def _batas(v, baku=0.0):
-        try:
-            v = float(v)
-        except (TypeError, ValueError):
-            v = baku
-        if v != v:  # NaN
-            v = baku
-        return max(-0.90, min(0.90, v))
+        return _angka_jalur(v, baku)
 
     def _label(kunci, baku):
         t = str(nama.get(kunci, '') or '').strip()
@@ -1631,22 +1654,24 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
     ukur_penuh = None
 
     if model == 'mediasi':
-        a = _batas(params.get('a'), 0.50)
         b = _batas(params.get('b'), 0.40)
-        c2 = _batas(params.get('langsung'), 0.10)
         xs, ip_x = _x_jalur(item_per)
-        # Satu 'a' dan satu 'langsung' dari slider berlaku untuk SEMUA X:
-        # tiap X punya jalurnya sendiri (Xi -> M -> Y) dengan koefisien
-        # target yang sama; kalibrasi menjaga tiap-tiapnya.
-        jalur = sk_mediasi({k: a for k in xs}, b,
-                           langsung={k: c2 for k in xs}, m='M')
+        # (30Nov26) target PER X: a_i dan langsung_i tiap X dari slidernya
+        # sendiri (a1/a2/.../langsung1/langsung2/...); kunci bersama 'a' /
+        # 'langsung' tetap diterima sebagai jatuh-bila-tidak-ada.
+        a_per = _target_per_x(params, 'a', 0.50, xs)
+        c_per = _target_per_x(params, 'langsung', 0.10, xs)
+        jalur = sk_mediasi(a_per, b, langsung=c_per, m='M')
         interaksi = None
         konstruk = xs + ['M', 'Y']
         kode_x = xs + ['M']
         label_x = [(_label('x', k) if k in ('X', 'X1')
                     else _label(k.lower(), k)) for k in xs] \
             + [_label('m', 'M')]
-        diminta = {'a': a, 'b': b, 'langsung': c2}
+        diminta = {'a': a_per[xs[0]], 'b': b, 'langsung': c_per[xs[0]]}
+        for i, k in enumerate(xs, start=1):
+            diminta[f'a{i}'] = a_per[k]
+            diminta[f'langsung{i}'] = c_per[k]
         analisis_kind = 'mediasi'
         nama_lb = {'x': _label('x', 'X'), 'm': _label('m', 'M'),
                    'y': _label('y', 'Y')}
@@ -1686,12 +1711,20 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
         else:
             # X jamak (30Nov26): M1 dari SEMUA X, M2 hanya dari M1, Y dari
             # SEMUA X + M2. Analisis lewat jalur umum (koefisien parsial)
-            # + render umum di klien (lihat d.banyak_x).
-            jalur = [{'target': 'M1', 'dari': {k: p['a1'] for k in xs}},
+            # + render umum di klien (lihat d.banyak_x). Target PER X:
+            # a1_i dan langsung_i dari slidernya sendiri.
+            for i, _k in enumerate(xs, start=1):
+                p[f'a1_{i}'] = _batas(params.get(f'a1_{i}'), p['a1'])
+                p[f'langsung{i}'] = _batas(params.get(f'langsung{i}'),
+                                            p['langsung'])
+            jalur = [{'target': 'M1',
+                      'dari': {k: p[f'a1_{i}']
+                               for i, k in enumerate(xs, start=1)}},
                      {'target': 'M2', 'dari': {'M1': p['d']}},
-                     {'target': 'Y', 'dari': {**{k: p['langsung']
-                                                 for k in xs},
-                                              'M2': p['b2']}}]
+                     {'target': 'Y',
+                      'dari': {**{k: p[f'langsung{i}']
+                                  for i, k in enumerate(xs, start=1)},
+                               'M2': p['b2']}}]
             interaksi = None
             spek_umum = _spek_berjenjang_banyak_x(spec, xs)
             konstruk = [k for _kk, k in spek_umum['roles']]
@@ -1712,9 +1745,16 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
         if model == 'mediasi-paralel':
             # X jamak (30Nov26): spek sintetis — tiap X jalurnya sendiri
             # (Xi -> M1 -> Y dan Xi -> M2 -> Y). 1 X = spek asli, tak berubah.
+            # Target PER X (a1_i/a2_i/langsung_i) diisi di sini supaya
+            # spek() dan peta diminta membacanya (lihat _spek_..._banyak_x).
             xs, ip_x = _x_jalur(item_per)
             if len(xs) > 1:
                 spec = _spek_paralel_banyak_x(spec, xs)
+                for i, _k in enumerate(xs, start=1):
+                    p[f'a1_{i}'] = _batas(params.get(f'a1_{i}'), p['a1'])
+                    p[f'a2_{i}'] = _batas(params.get(f'a2_{i}'), p['a2'])
+                    p[f'langsung{i}'] = _batas(params.get(f'langsung{i}'),
+                                                p['langsung'])
         spek_umum = spec
         jalur, interaksi = spec['spek'](p)
         # nama konstruk suku interaksi — CARA SAMA seperti spek_pembangun.py

@@ -838,11 +838,12 @@ function bangunTabelSatu() {
   tbody.querySelectorAll('.butir-satu-input').forEach(inp => {
     inp.addEventListener('change', () => {
       let v = parseInt(inp.value, 10);
-      if (inp.value === '' || isNaN(v)) { inp.value = ''; BUTIR[inp.dataset.var] = ''; return; }
+      if (inp.value === '' || isNaN(v)) { inp.value = ''; BUTIR[inp.dataset.var] = ''; segarkanSliderX(inp); return; }
       if (v < 0) v = 0;
       if (v > 15) v = 15;
       inp.value = String(v);
       BUTIR[inp.dataset.var] = v;
+      segarkanSliderX(inp);
     });
     inp.addEventListener('input', () => {
       const v = parseInt(inp.value, 10);
@@ -1312,6 +1313,10 @@ function setJumlahX(baru, paksaWajar) {
   if (paksaWajar || JUMLAH_X > lama) angkaWajar();
   bangunTabel();   // jumlah baris berubah → tabel WAJIB dibangun ulang
   segarkan();      // lalu perbarui angka & teks di dalamnya
+  // (30Nov26) jumlah X berubah -> slider jalur mediasi dibangun ulang
+  // (tiap X AKTIF punya a_i dan c′_i sendiri). Nilai yang sudah disetel
+  // dipertahankan; X baru mewarisi nilai X1 (lihat bangunSliderJalur).
+  if (JALUR_AKTIF && jalurMediasiX()) bangunSliderJalur();
 }
 
 el('x-slider').addEventListener('input', e => setJumlahX(parseInt(e.target.value, 10)));
@@ -1708,10 +1713,11 @@ const JALUR_UI = {
   mediasi: {
     eyebrow: 'Mediasi Tunggal (X → M → Y)',
     judul: 'Ada perantara (X → M → Y)',
-    ket: 'Kamu menyetel tiga jalur: <strong>a<\/strong> (X→M), <strong>b<\/strong> (M→Y), ' +
-         'dan <strong>c′<\/strong> (X→Y langsung). Mesin membangun data berstruktur ' +
-         'jalur itu, lalu menguji mediasi lengkap dengan <em>bootstrap<\/em> — ' +
-         'sama seperti di halaman Diagnosis Data.',
+    ket: 'Kamu menyetel <strong>tiap jalur per X<\/strong>: <strong>a<\/strong> (X→M), ' +
+         '<strong>b<\/strong> (M→Y, satu untuk semua X), dan <strong>c′<\/strong> ' +
+         '(X→Y langsung). Mesin membangun data berstruktur jalur itu, lalu menguji ' +
+         'mediasi lengkap dengan <em>bootstrap<\/em> — sama seperti di halaman ' +
+         'Diagnosis Data.',
     paths: [
       {key: 'a', judul: 'Jalur a', sub: 'X → M (perantara)', def: 0.50},
       {key: 'b', judul: 'Jalur b', sub: 'M (perantara) → Y', def: 0.40},
@@ -1762,11 +1768,6 @@ const JALUR_UI = {
       {key:'b2', judul:"Jalur b2 · M2 → Y", sub:"Seberapa kuat M2 mendorong Y", def:0.3},
       {key:'langsung', judul:"Jalur langsung (c′) · X → Y", sub:"Sisa pengaruh X ke Y setelah semua perantara masuk", def:0.1},
     ],
-    info: function(v) {
-      const t = (v.a1||0)*(v.b1||0) + (v.a2||0)*(v.b2||0);
-      return 'Perkiraan total tak langsung: a1×b1 + a2×b2 = ' +
-        fmtB(v.a1,2) + '×' + fmtB(v.b1,2) + ' + ' + fmtB(v.a2,2) + '×' + fmtB(v.b2,2) +
-        ' = <strong>' + fmtB(t,3) + '<\/strong>.'; },
     render: 'umum'
   },
   'mediasi-berjenjang': {
@@ -1786,11 +1787,6 @@ const JALUR_UI = {
       {key:'b2', judul:"Jalur b2 · M2 → Y", sub:"Seberapa kuat M2 mendorong Y", def:0.4},
       {key:'langsung', judul:"Jalur langsung (c′) · X → Y", sub:"Sisa pengaruh X ke Y setelah semua perantara masuk", def:0.1},
     ],
-    info: function(v) {
-      const t = (v.a1||0)*(v.d||0)*(v.b2||0);
-      return 'Perkiraan tak langsung rantai: a1×d×b2 = ' +
-        fmtB(v.a1,2) + '×' + fmtB(v.d,2) + '×' + fmtB(v.b2,2) +
-        ' = <strong>' + fmtB(t,3) + '<\/strong>.'; },
     render: 'berjenjang'
   },
   'mediasi-campuran': {
@@ -1812,12 +1808,6 @@ const JALUR_UI = {
       {key:'b2', judul:"Jalur b2 · M2 → Y", sub:"Seberapa kuat M2 mendorong Y", def:0.3},
       {key:'langsung', judul:"Jalur langsung (c′) · X → Y", sub:"Sisa pengaruh X ke Y setelah semua perantara masuk", def:0.1},
     ],
-    info: function(v) {
-      const t1 = (v.a1||0)*(v.b1||0), t2 = (v.a2||0)*(v.b2||0),
-            t3 = (v.a1||0)*(v.d||0)*(v.b2||0);
-      return 'Tiga jalur tak langsung: via M1 = <strong>' + fmtB(t1,3) +
-        '<\/strong>, via M2 = <strong>' + fmtB(t2,3) +
-        '<\/strong>, via M1→M2 = <strong>' + fmtB(t3,3) + '<\/strong>.'; },
     render: 'umum'
   },
   'moderasi-dual': {
@@ -1990,27 +1980,207 @@ function pitaP(p) {
   return '<span class="pita pita-merah">Tidak signifikan<\/span>';
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   PEMETAAN JALUR → NOMOR H — SATU-SATUNYA sumber (Boss 30Nov26).
+   Aturan kunci: jalur LANGSUNG dulu (c′ tiap X), lalu jalur a tiap X,
+   lalu jalur b, terakhir TAK LANGSUNG tiap X. Bukti: Artikel 3 (1 X)
+   H1=c′, H2=a, H3=b, H4=tak langsung; skripsi Boss (2 X) = 7 hipotesis;
+   3 X = H1-H10. Nomor H OTOMATIS dari jumlah X — JANGAN tulis H di
+   tempat lain (form, tabel hasil, interpretasi semua pakai fungsi ini).
+   Tiap entri: {kunci (kunci JALUR_NILAI/params), h, jenis, peran, xi,
+   dasar (kunci dasar untuk nilai bawaan), slider (punya slider?)}.
+   ═══════════════════════════════════════════════════════════════════════════ */
+function daftarJalurH(model, nX) {
+  const k = Math.max(1, Math.min(8, (nX | 0) || 1));
+  const out = [];
+  const tambah = (kunci, h, jenis, peran, xi, dasar, slider) =>
+    out.push({kunci, h, jenis, peran, xi, dasar, slider: slider !== false});
+  if (model === 'mediasi') {
+    for (let i = 1; i <= k; i++) tambah('langsung' + i, i, 'langsung', 'langsung', i, 'langsung');
+    for (let i = 1; i <= k; i++) tambah('a' + i, k + i, 'tidak', 'a', i, 'a');
+    tambah('b', 2 * k + 1, 'tidak', 'b', 0, 'b');
+    for (let i = 1; i <= k; i++) tambah('ind' + i, 2 * k + 1 + i, 'tidak', 'ind', i, '', false);
+  } else if (model === 'mediasi-paralel') {
+    for (let i = 1; i <= k; i++) tambah('langsung' + i, i, 'langsung', 'langsung', i, 'langsung');
+    for (let i = 1; i <= k; i++) tambah('a1_' + i, k + i, 'tidak', 'a1', i, 'a1');
+    for (let i = 1; i <= k; i++) tambah('a2_' + i, 2 * k + i, 'tidak', 'a2', i, 'a2');
+    tambah('b1', 3 * k + 1, 'tidak', 'b1', 0, 'b1');
+    tambah('b2', 3 * k + 2, 'tidak', 'b2', 0, 'b2');
+    for (let i = 1; i <= k; i++) tambah('ind1_' + i, 3 * k + 2 + i, 'tidak', 'ind1', i, '', false);
+    for (let i = 1; i <= k; i++) tambah('ind2_' + i, 4 * k + 2 + i, 'tidak', 'ind2', i, '', false);
+  } else if (model === 'mediasi-berjenjang') {
+    for (let i = 1; i <= k; i++) tambah('langsung' + i, i, 'langsung', 'langsung', i, 'langsung');
+    for (let i = 1; i <= k; i++) tambah('a1_' + i, k + i, 'tidak', 'a1', i, 'a1');
+    tambah('d', 2 * k + 1, 'tidak', 'd', 0, 'd');
+    tambah('b1', 2 * k + 2, 'tidak', 'b1', 0, 'b1');
+    tambah('b2', 2 * k + 3, 'tidak', 'b2', 0, 'b2');
+    for (let i = 1; i <= k; i++) tambah('ind1_' + i, 2 * k + 3 + i, 'tidak', 'ind1', i, '', false);
+    for (let i = 1; i <= k; i++) tambah('ind2_' + i, 3 * k + 3 + i, 'tidak', 'ind2', i, '', false);
+  } else if (model === 'mediasi-campuran') {
+    // X jamak tidak dibuka di campuran — selalu 1 X, 9 jalur.
+    tambah('langsung', 1, 'langsung', 'langsung', 1, 'langsung');
+    tambah('a1', 2, 'tidak', 'a1', 1, 'a1');
+    tambah('a2', 3, 'tidak', 'a2', 1, 'a2');
+    tambah('d', 4, 'tidak', 'd', 0, 'd');
+    tambah('b1', 5, 'tidak', 'b1', 0, 'b1');
+    tambah('b2', 6, 'tidak', 'b2', 0, 'b2');
+    tambah('ind1_1', 7, 'tidak', 'ind1', 1, '', false);
+    tambah('ind2_1', 8, 'tidak', 'ind2', 1, '', false);
+    tambah('ind3_1', 9, 'tidak', 'ind3', 1, '', false);
+  }
+  return out;
+}
+
+function hJalur(model, nX, kunci) {
+  // satu entri H berdasarkan kuncinya — null bila jalurnya tidak ada
+  // (mis. prediktor bocoran di persamaan penuh, bukan hipotesis).
+  return daftarJalurH(model, nX).find(j => j.kunci === kunci) || null;
+}
+
+function chipH(model, nX, kunci) {
+  // chip "Hn · Langsung" (hijau) / "Hn · Tidak langsung" (amber) — SELALU
+  // pakai TEKS, jangan warna saja (lencana Signifikan sudah hijau).
+  const j = hJalur(model, nX, kunci);
+  if (!j) return '';
+  const warna = j.jenis === 'langsung' ? 'pita-hijau' : 'pita-amber';
+  const kata = j.jenis === 'langsung' ? 'Langsung' : 'Tidak langsung';
+  return `<span class="pita ${warna}">H${j.h} · ${kata}<\/span>`;
+}
+
+function _idxPred(pred) {
+  // kode prediktor -> nomor X: 'X'/'X1' -> 1, 'X2' -> 2, dst.
+  const m = /^X(\d*)$/.exec(String(pred || ''));
+  return m ? (parseInt(m[1] || '1', 10) || 1) : 0;
+}
+
+function kunciHDariKoef(model, target, pred) {
+  // (target, prediktor) di tabel persamaan umum -> kunci H-nya.
+  // null = bukan jalur hipotesis (mis. bocoran X di M2 ~ X + M1).
+  const i = _idxPred(pred);
+  if (model === 'mediasi-paralel') {
+    if (target === 'M1' && i) return 'a1_' + i;
+    if (target === 'M2' && i) return 'a2_' + i;
+    if (target === 'Y' && i) return 'langsung' + i;
+    if (target === 'Y' && pred === 'M1') return 'b1';
+    if (target === 'Y' && pred === 'M2') return 'b2';
+  } else if (model === 'mediasi-berjenjang') {
+    if (target === 'M1' && i) return 'a1_' + i;
+    if (target === 'M2' && pred === 'M1') return 'd';
+    if (target === 'Y' && i) return 'langsung' + i;
+    if (target === 'Y' && pred === 'M1') return 'b1';
+    if (target === 'Y' && pred === 'M2') return 'b2';
+  } else if (model === 'mediasi-campuran') {
+    if (target === 'M1' && i) return 'a1';
+    if (target === 'M2' && i) return 'a2';
+    if (target === 'M2' && pred === 'M1') return 'd';
+    if (target === 'Y' && i) return 'langsung';
+    if (target === 'Y' && pred === 'M1') return 'b1';
+    if (target === 'Y' && pred === 'M2') return 'b2';
+  }
+  return null;
+}
+
+function kunciHTakLangsung(model, nX, idx) {
+  // idx = urutan entri tak langsung dalam daftar (0, 1, 2, ...) — urutan
+  // ini SAMA dengan urutan rantai di spek server. Paralel/berjenjang:
+  // tiap X menyumbang sepasang [via M1, via M2 / rantai].
+  const k = Math.max(1, Math.min(8, (nX | 0) || 1));
+  if (model === 'mediasi-paralel' || model === 'mediasi-berjenjang') {
+    const xi = Math.floor(idx / 2) + 1;
+    if (xi > k) return null;
+    return (idx % 2 === 0 ? 'ind1_' : 'ind2_') + xi;
+  }
+  if (model === 'mediasi-campuran') {
+    return ['ind1_1', 'ind2_1', 'ind3_1'][idx] || null;
+  }
+  return null;
+}
+
 function fmtB(v, d) {
   // angka beta — selalu dibulatkan, tanpa artefak float32
   const n = Number(v);
   return (v === null || v === undefined || isNaN(n)) ? '—' : n.toFixed(d || 3);
 }
 
+function _nilaiJalur(kunci, baku) {
+  const v = JALUR_NILAI[kunci];
+  return (typeof v === 'number' && isFinite(v)) ? v : (baku || 0);
+}
+
+function infoTakLangsungPerX() {
+  // Perkiraan pengaruh tak langsung PER X (30Nov26) — tiap X AKTIF satu
+  // baris dengan nomor H-nya, supaya mahasiswa melihat H mana yang tak
+  // langsung.
+  const aktif = xAktifJalur();
+  const k = aktif.length;
+  const namaX = (p) => {
+    const r = aktif[p - 1] || p;
+    return (JALUR_NAMA[r === 1 ? 'x' : 'x' + r] || '').trim() || ('X' + r);
+  };
+  const hInd = (peran, i) => {
+    const j = daftarJalurH(JALUR_AKTIF, k).find(e => e.peran === peran && e.xi === i);
+    return j ? `H${j.h}` : '';
+  };
+  if (JALUR_AKTIF === 'mediasi') {
+    const b = _nilaiJalur('b', 0.40);
+    const isi = [];
+    for (let i = 1; i <= k; i++) {
+      const a = _nilaiJalur('a' + i, 0.50);
+      isi.push(`<strong>${hInd('ind', i)} · ${aman(namaX(i))}<\/strong>: a×b = ` +
+        `${fmtB(a, 2)} × ${fmtB(b, 2)} = <strong>${fmtB(a * b, 3)}<\/strong>`);
+    }
+    return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
+  }
+  if (JALUR_AKTIF === 'mediasi-paralel') {
+    const b1 = _nilaiJalur('b1', 0.35), b2 = _nilaiJalur('b2', 0.30);
+    const isi = [];
+    for (let i = 1; i <= k; i++) {
+      const a1 = _nilaiJalur('a1_' + i, 0.50), a2 = _nilaiJalur('a2_' + i, 0.45);
+      isi.push(`<strong>${aman(namaX(i))}<\/strong>: via M1 ` +
+        `${fmtB(a1 * b1, 3)} (${hInd('ind1', i)}), via M2 ` +
+        `${fmtB(a2 * b2, 3)} (${hInd('ind2', i)}), total ` +
+        `<strong>${fmtB(a1 * b1 + a2 * b2, 3)}<\/strong>`);
+    }
+    return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
+  }
+  if (JALUR_AKTIF === 'mediasi-berjenjang') {
+    const d = _nilaiJalur('d', 0.45), b2 = _nilaiJalur('b2', 0.40);
+    const isi = [];
+    for (let i = 1; i <= k; i++) {
+      const a1 = _nilaiJalur('a1_' + i, 0.55);
+      isi.push(`<strong>${aman(namaX(i))}<\/strong>: via M1 — ` +
+        `(${hInd('ind1', i)}; β b1 tidak punya target), rantai ` +
+        `${fmtB(a1 * d * b2, 3)} (${hInd('ind2', i)})`);
+    }
+    return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
+  }
+  if (JALUR_AKTIF === 'mediasi-campuran') {
+    const a1 = _nilaiJalur('a1', 0.50), a2 = _nilaiJalur('a2', 0.40),
+          d = _nilaiJalur('d', 0.35), b1 = _nilaiJalur('b1', 0.30),
+          b2 = _nilaiJalur('b2', 0.30);
+    return 'Tiga jalur tak langsung: via M1 = <strong>' + fmtB(a1 * b1, 3) +
+      '<\/strong> (H7), via M2 = <strong>' + fmtB(a2 * b2, 3) +
+      '<\/strong> (H8), via M1→M2 = <strong>' + fmtB(a1 * d * b2, 3) +
+      '<\/strong> (H9).';
+  }
+  return '';
+}
+
 function segarkanInfoJalur() {
   const info = el('jalur-info');
   if (!info || !JALUR_AKTIF) return;
+  // Mediasi (30Nov26): perkiraan tak langsung PER X + nomor H.
+  // (info() di JALUR_UI untuk keempat model ini sudah tidak dipakai.)
+  if (JALUR_AKTIF === 'mediasi' || JALUR_AKTIF === 'mediasi-paralel' ||
+      JALUR_AKTIF === 'mediasi-berjenjang' || JALUR_AKTIF === 'mediasi-campuran') {
+    info.innerHTML = infoTakLangsungPerX();
+    return;
+  }
   const _ci = (JALUR_UI[JALUR_AKTIF] || {}).info;
   if (typeof _ci === 'function') { info.innerHTML = _ci(JALUR_NILAI); return; }
-  if (JALUR_AKTIF === 'mediasi') {
-    const a = JALUR_NILAI.a || 0, b = JALUR_NILAI.b || 0;
-    info.innerHTML = 'Perkiraan pengaruh tak langsung: a × b = ' +
-      `${fmtB(a, 2)} × ${fmtB(b, 2)} = <strong>${fmtB(a * b, 3)}<\/strong>. ` +
-      'Makin besar, makin jelas peran perantaranya.';
-  } else {
-    const bi = JALUR_NILAI.interaksi || 0;
-    const arah = bi > 0.05 ? 'memperkuat' : bi < -0.05 ? 'melemahkan' : 'hampir tidak ada efeknya';
-    info.innerHTML = `Interaksi ${fmtB(bi, 2)} (${bi >= 0 ? '+' : '−'}) → Z <strong>${arah}<\/strong> pengaruh X ke Y.`;
-  }
+  const bi = JALUR_NILAI.interaksi || 0;
+  const arah = bi > 0.05 ? 'memperkuat' : bi < -0.05 ? 'melemahkan' : 'hampir tidak ada efeknya';
+  info.innerHTML = `Interaksi ${fmtB(bi, 2)} (${bi >= 0 ? '+' : '−'}) → Z <strong>${arah}<\/strong> pengaruh X ke Y.`;
 }
 
 function bangunNamaXJalur() {
@@ -2044,6 +2214,154 @@ function bangunNamaXJalur() {
   });
 }
 
+function xAktifJalur() {
+  // Nomor baris X yang AKTIF di model jalur (30Nov26): butir > 0;
+  // kosong = default 3 = aktif; 0 = tidak dipakai. Hanya X aktif yang
+  // punya jalur (dan slider + nomor H). Tanpa celah = 1..JUMLAH_X;
+  // bila ada celah, urutan aktif yang dipakai (sama seperti server
+  // _x_jalur + _target_per_x). Bila semua 0 -> [1] (X1 yang diisi).
+  // Tabel belum dibangun (pilih model pertama kali: belum ada kotak
+  // butir) -> anggap hanya X1 aktif; JALUR_NILAI jangan diisi untuk X
+  // yang belum tentu aktif, kalau tidak X baru tidak bisa mewarisi
+  // nilai X1 (kuncinya sudah terisi default). terapkanPanelJalur
+  // membangun ulang slider sesudah tabel ada.
+  if (!document.querySelector('.butir-satu-input')) return [1];
+  const aktif = [];
+  for (let i = 1; i <= JUMLAH_X; i++) {
+    if (_nilaiButir('X' + i) !== 0) aktif.push(i);
+  }
+  return aktif.length ? aktif : [1];
+}
+
+function segarkanSliderX(inp) {
+  // Butir satu baris X berubah: X bisa aktif/nonaktif -> slider jalur
+  // mediasi dibangun ulang (hanya X aktif yang punya slider + nomor H).
+  if (inp && /^X\d+$/.test(inp.dataset.var || '') && JALUR_AKTIF && jalurMediasiX()) {
+    bangunSliderJalur();
+  }
+}
+
+function spesifikasiSliderJalur() {
+  // Daftar slider untuk model jalur AKTIF — SATU-SATUNYA tempat yang tahu
+  // susunan slider mediasi (dipakai form, pengiriman params, info).
+  // Mediasi: tiap X AKTIF punya a_i dan c′_i sendiri; b tetap satu.
+  // Bukan mediasi (moderasi dkk.) -> null (pakai cfg.paths seperti dulu).
+  // def: nilai bawaan; X baru (xi > 1) MEWARISI nilai X1 yang sedang
+  // berlaku — jadi menambah X tidak mengubah setelan yang sudah ada.
+  if (!JALUR_AKTIF) return null;
+  const cfg = JALUR_UI[JALUR_AKTIF] || {};
+  const aktif = xAktifJalur();
+  const k = aktif.length;
+  const daftar = daftarJalurH(JALUR_AKTIF, k).filter(j => j.slider);
+  if (!daftar.length) return null;
+  // nama X ke-p yang AKTIF (posisi p -> nomor baris aktif[p-1]):
+  // tanpa celah sama dengan nomor baris; bila ada celah (X2=0, X3 isi)
+  // nama mengikuti barisnya, sementara kunci slider tetap posisi
+  // (sama seperti server: target per X dihitung dari urutan X aktif).
+  const namaX = (p) => {
+    const r = aktif[p - 1] || p;
+    return (JALUR_NAMA[r === 1 ? 'x' : 'x' + r] || '').trim() || ('X' + r);
+  };
+  const namaY = () => (JALUR_NAMA.y || '').trim() || 'Y';
+  const namaM = (mk, baku) => (JALUR_NAMA[mk] || '').trim() || baku;
+  const m = namaM('m', 'M'), m1 = namaM('m1', 'M1'), m2 = namaM('m2', 'M2');
+  const defDasar = (j) => {
+    const q = (cfg.paths || []).find(x => x.key === j.dasar);
+    return q ? q.def : 0;
+  };
+  const defWaris = (j) => {
+    if (j.xi <= 1) return defDasar(j);
+    const s1 = daftar.find(e => e.peran === j.peran && e.xi === 1);
+    const v = s1 ? JALUR_NILAI[s1.kunci] : undefined;
+    return (typeof v === 'number' && isFinite(v)) ? v : defDasar(j);
+  };
+  return daftar.map(j => {
+    let judul = '', sub = '';
+    if (j.peran === 'langsung') { judul = `Jalur langsung (c′) — ${namaX(j.xi)}`; sub = `${namaX(j.xi)} → ${namaY()} tanpa lewat perantara`; }
+    else if (j.peran === 'a') { judul = `Jalur a — ${namaX(j.xi)}`; sub = `${namaX(j.xi)} → ${m} (perantara)`; }
+    else if (j.peran === 'a1') { judul = `Jalur a1 — ${namaX(j.xi)}`; sub = `${namaX(j.xi)} → ${m1}`; }
+    else if (j.peran === 'a2') { judul = `Jalur a2 — ${namaX(j.xi)}`; sub = `${namaX(j.xi)} → ${m2}`; }
+    else if (j.peran === 'b') { judul = `Jalur b`; sub = `${m} → ${namaY()}`; }
+    else if (j.peran === 'b1') { judul = `Jalur b1`; sub = `${m1} → ${namaY()}`; }
+    else if (j.peran === 'b2') { judul = `Jalur b2`; sub = `${m2} → ${namaY()}`; }
+    else if (j.peran === 'd') { judul = `Jalur d`; sub = `${m1} → ${m2}`; }
+    return {key: j.kunci, judul, sub, def: defWaris(j), h: j.h, jenis: j.jenis};
+  });
+}
+
+function bangunSliderJalur() {
+  // Bangun (ulang) slider jalur. Nilai yang sudah disetel TIDAK ditimpa;
+  // X baru mewarisi nilai X1 (lihat spesifikasiSliderJalur).
+  // Dipanggil dari bangunFormJalur (pilih model) dan setJumlahX (Tambah/
+  // Kurangi X) — JANGAN dari segarkan() (slider yang sedang digeser
+  // akan kehilangan fokus).
+  const wadah = el('jalur-slider');
+  if (!wadah || !JALUR_AKTIF) return;
+  const cfg = JALUR_UI[JALUR_AKTIF] || {};
+  const daftar = spesifikasiSliderJalur();
+  let hs = '';
+  if (daftar) {
+    // (30Nov26) buang nilai slider X yang sedang TIDAK AKTIF, supaya
+    // saat X itu aktif lagi ia mewarisi nilai X1 yang sedang berlaku
+    // (bukan nilai default dari build pertama: tabel klasik masih
+    // menampilkan X2/X3 kosong = aktif, jadi a2/a3 sudah terisi 0,50
+    // sebelum X-nya aktif dan warisan tidak pernah terjadi).
+    const kunciAktif = new Set(daftar.map(s => s.key));
+    daftarJalurH(JALUR_AKTIF, 8).filter(j => j.slider).forEach(j => {
+      if (!kunciAktif.has(j.kunci)) delete JALUR_NILAI[j.kunci];
+    });
+    const grup = [
+      ['langsung', 'Jalur langsung', 'pita-hijau', 'pengaruh yang tidak lewat perantara'],
+      ['tidak', 'Jalur tidak langsung', 'pita-amber', 'pengaruh yang lewat perantara'],
+    ];
+    for (const [jenis, judul, kelas, ket] of grup) {
+      const isi = daftar.filter(s => s.jenis === jenis);
+      if (!isi.length) continue;
+      hs += `<div style="margin:14px 0 4px"><span class="pita ${kelas}">${judul}<\/span> ` +
+        `<span class="samar" style="font-size:12.5px">— ${ket}<\/span><\/div>`;
+      for (const s of isi) {
+        if (typeof JALUR_NILAI[s.key] !== 'number' || isNaN(JALUR_NILAI[s.key])) {
+          JALUR_NILAI[s.key] = s.def;
+        }
+        const chip = `<span class="pita ${s.jenis === 'langsung' ? 'pita-hijau' : 'pita-amber'}">H${s.h} · ${s.jenis === 'langsung' ? 'Langsung' : 'Tidak langsung'}<\/span>`;
+        hs += `<div class="medan" style="margin-bottom:12px">
+          <label>${chip} <strong>${aman(s.judul)}<\/strong> <span class="petunjuk">${aman(s.sub)}<\/span><\/label>
+          <div style="display:flex;gap:12px;align-items:center">
+            <input type="range" min="-1" max="1" step="0.05" value="${fmtB(JALUR_NILAI[s.key], 2)}"
+                   data-jalur="${s.key}" style="flex:1" aria-label="H${s.h} ${aman(s.judul)}">
+            <strong class="jalur-nilai" data-untuk="${s.key}"
+                    style="min-width:56px;text-align:right;font-size:16px">${fmtB(JALUR_NILAI[s.key], 2)}<\/strong>
+          <\/div>
+        <\/div>`;
+      }
+    }
+  } else {
+    cfg.paths.forEach(q => {
+      JALUR_NILAI[q.key] = q.def;
+      hs += `<div class="medan" style="margin-bottom:12px">
+        <label>${aman(q.judul)} <span class="petunjuk">${aman(q.sub)}<\/span><\/label>
+        <div style="display:flex;gap:12px;align-items:center">
+          <input type="range" min="-1" max="1" step="0.05" value="${q.def}"
+                 data-jalur="${q.key}" style="flex:1" aria-label="${aman(q.judul)}">
+          <strong class="jalur-nilai" data-untuk="${q.key}"
+                  style="min-width:56px;text-align:right;font-size:16px">${fmtB(q.def, 2)}<\/strong>
+        <\/div>
+      <\/div>`;
+    });
+  }
+  wadah.innerHTML = hs;
+  wadah.querySelectorAll('[data-jalur]').forEach(sld => {
+    sld.addEventListener('input', () => {
+      const k = sld.dataset.jalur;
+      JALUR_NILAI[k] = parseFloat(sld.value) || 0;
+      const lab = wadah.querySelector(`.jalur-nilai[data-untuk="${k}"]`);
+      if (lab) lab.textContent = fmtB(JALUR_NILAI[k], 2);
+      segarkanInfoJalur();
+    });
+  });
+  segarkanInfoJalur();
+}
+
 function bangunFormJalur(cfg) {
   // --- nama variabel ---
   let hn = '';
@@ -2066,31 +2384,9 @@ function bangunFormJalur(cfg) {
   // (30Nov26) input nama X tambahan (X2..X8) bila mediasi dinamis
   bangunNamaXJalur();
 
-  // --- slider jalur ---
-  let hs = '';
-  cfg.paths.forEach(q => {
-    JALUR_NILAI[q.key] = q.def;
-    hs += `<div class="medan" style="margin-bottom:12px">
-      <label>${aman(q.judul)} <span class="petunjuk">${aman(q.sub)}<\/span><\/label>
-      <div style="display:flex;gap:12px;align-items:center">
-        <input type="range" min="-1" max="1" step="0.05" value="${q.def}"
-               data-jalur="${q.key}" style="flex:1" aria-label="${aman(q.judul)}">
-        <strong class="jalur-nilai" data-untuk="${q.key}"
-                style="min-width:56px;text-align:right;font-size:16px">${fmtB(q.def, 2)}<\/strong>
-      <\/div>
-    <\/div>`;
-  });
-  el('jalur-slider').innerHTML = hs;
-  document.querySelectorAll('[data-jalur]').forEach(sld => {
-    sld.addEventListener('input', () => {
-      const k = sld.dataset.jalur;
-      JALUR_NILAI[k] = parseFloat(sld.value) || 0;
-      const lab = document.querySelector(`.jalur-nilai[data-untuk="${k}"]`);
-      if (lab) lab.textContent = fmtB(JALUR_NILAI[k], 2);
-      segarkanInfoJalur();
-    });
-  });
-  segarkanInfoJalur();
+  // --- slider jalur (30Nov26): mediasi pakai spesifikasi dinamis per X
+  // (tiap X punya a_i dan c′_i sendiri); moderasi dkk. tetap cfg.paths.
+  bangunSliderJalur();
 }
 
 function terapkanPanelJalur(slug) {
@@ -2118,13 +2414,18 @@ function terapkanPanelJalur(slug) {
 
   bangunFormJalur(cfg);
   bangunTabelSatu();  // FIX 9Nov26: tabel butir per variabel untuk model jalur
+  // (30Nov26) tabel baru dibangun (X2/X3 = 0 di jalur) -> slider
+  // dihitung ulang dari X AKTIF saja (bangunFormJalur di atas jalan
+  // sebelum tabel ada, jadi sempat memakai JUMLAH_X).
+  if (jalurMediasiX()) bangunSliderJalur();
   return true;
 }
 
-function barisJalur(namaJalur, diminta, h) {
+function barisJalur(namaJalur, diminta, h, tagH) {
   // satu baris tabel jalur: nama | β diminta | β terbaca | t | p | pita
+  // tagH (opsional): chip "Hn · Langsung/Tidak langsung" dari chipH().
   return `<tr>
-    <td data-label="Jalur"><strong>${aman(namaJalur)}<\/strong><\/td>
+    <td data-label="Jalur"><strong>${aman(namaJalur)}<\/strong>${tagH ? ' ' + tagH : ''}<\/td>
     <td class="angka" data-label="β diminta">${fmtB(diminta)}<\/td>
     <td class="angka" data-label="β terbaca">${fmtB(h.b)}<\/td>
     <td class="angka" data-label="t">${fmtB(h.t, 2)}<\/td>
@@ -2186,12 +2487,13 @@ function peringatanTercapai(d) {
   <\/div>`;
 }
 
-function jalurPerX(px, berjenjang) {
+function jalurPerX(px, berjenjang, model, nX, xi) {
   // Daftar jalur tak langsung per X (paralel/berjenjang) + totalnya.
+  // model/nX/xi (nomor X, 1-based): untuk chip H tiap jalur tak langsung.
   const tl = px.tidak_langsung || {};
-  const daftar = (px.jalur || []).map(j => `
+  const daftar = (px.jalur || []).map((j, idx) => `
     <div style="margin:8px 0">
-      <div class="samar">${aman(j.nama)}<\/div>
+      <div class="samar">${chipH(model, nX, kunciHTakLangsung(model, nX, (xi - 1) * 2 + idx))} ${aman(j.nama)}<\/div>
       <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap">
         <div style="font-size:17px"><strong>${fmtB(j.b)}<\/strong><\/div>
         <div class="samar" style="font-size:12.5px">[${fmtB(j.lo)}, ${fmtB(j.hi)}]<\/div>
@@ -2215,12 +2517,23 @@ function jalurPerX(px, berjenjang) {
   return daftar + total + catatan;
 }
 
-function kartuPerXMediasi(px, d) {
+function kartuPerXMediasi(px, d, idx) {
   // Satu blok hasil mediasi LENGKAP untuk satu X (30Nov26): a, c′,
   // tak langsung + bootstrap, jenis + kalimat — sama lengkapnya
-  // seperti yang sekarang hanya didapat X1. β diminta sama untuk
-  // semua X (satu set slider berlaku untuk tiap X).
+  // seperti yang sekarang hanya didapat X1. idx = urutan kartu (0-based);
+  // tiap kartu memakai β diminta dan nomor H X-nya sendiri (30Nov26:
+  // slider per X — a_i dan c′_i tiap X, bukan satu set untuk semua X).
   const mnt = d.diminta || {}, nm = d.nama || {};
+  const nX = Math.max(1, ((d.hasil || {}).per_x || []).length || 1);
+  const i = (idx | 0) + 1;  // nomor X kartu ini (1-based)
+  const model = (d.model === 'mediasi-paralel' || d.model === 'mediasi-berjenjang')
+    ? d.model : 'mediasi';
+  // β diminta X ini: kunci per X (a1, langsung2, a1_2, ...) bila ada,
+  // jatuh ke kunci bersama (a, langsung, a1) bila tidak.
+  const dimintaX = (kunci, jatuh) => {
+    const v = mnt[kunci + i];
+    return (v === undefined || v === null) ? jatuh : v;
+  };
   const X = aman(px.nama || px.x || 'X');
   const Y = aman(nm.y || 'Y');
   const tl = px.tidak_langsung || {};
@@ -2228,17 +2541,18 @@ function kartuPerXMediasi(px, d) {
   if (px.a) {  // Tunggal (rotasi mediasi_banyak_x)
     const M = aman(nm.m || 'M');
     judul = `Hasil mediasi — ${X} → ${M} → ${Y}`;
-    const cDiminta = (mnt.langsung || 0) + (mnt.a || 0) * (mnt.b || 0);
+    const aDim = dimintaX('a', mnt.a), cDim = dimintaX('langsung', mnt.langsung);
+    const cDiminta = (cDim || 0) + (aDim || 0) * (mnt.b || 0);
     baris = barisJalur(`c — ${X} → ${Y} (tanpa ${M})`, cDiminta, px.c || {})
-      + barisJalur(`a — ${X} → ${M}`, mnt.a, px.a || {})
-      + barisJalur(`b — ${M} → ${Y} (setelah ${X} masuk)`, mnt.b, px.b || {})
-      + barisJalur(`c′ — ${X} → ${Y} (setelah ${M} masuk)`, mnt.langsung, px.cp || {});
+      + barisJalur(`a — ${X} → ${M}`, aDim, px.a || {}, chipH(model, nX, 'a' + i))
+      + barisJalur(`b — ${M} → ${Y} (setelah ${X} masuk)`, mnt.b, px.b || {}, chipH(model, nX, 'b'))
+      + barisJalur(`c′ — ${X} → ${Y} (setelah ${M} masuk)`, cDim, px.cp || {}, chipH(model, nX, 'langsung' + i));
     isiTakLangsung = `<div style="display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin:10px 0">
       <div><div class="samar">a × b<\/div>
         <div class="angka-besar">${fmtB(tl.b)}<\/div><\/div>
       <div><div class="samar">Selang kepercayaan 95% (bootstrap)<\/div>
         <div style="font-size:17px"><strong>[${fmtB(tl.lo)}, ${fmtB(tl.hi)}]<\/strong><\/div><\/div>
-      <div>${tl.signifikan
+      <div>${chipH(model, nX, 'ind' + i)} ${tl.signifikan
         ? '<span class="pita pita-hijau">Signifikan<\/span>'
         : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
     <\/div>
@@ -2247,27 +2561,30 @@ function kartuPerXMediasi(px, d) {
   } else if (px.d) {  // Berjenjang (persamaan rantai)
     const M1 = aman(nm.m1 || 'M1'), M2 = aman(nm.m2 || 'M2');
     judul = `Hasil mediasi berjenjang — ${X} → ${M1} → ${M2} → ${Y}`;
-    const cDiminta = (mnt.langsung || 0)
-      + (mnt.a1 || 0) * (mnt.d || 0) * (mnt.b2 || 0);
+    const a1Dim = dimintaX('a1_', mnt.a1), cDim = dimintaX('langsung', mnt.langsung);
+    const cDiminta = (cDim || 0)
+      + (a1Dim || 0) * (mnt.d || 0) * (mnt.b2 || 0);
     baris = barisJalur(`c — ${X} → ${Y} (tanpa perantara)`, cDiminta, px.c || {})
-      + barisJalur(`a1 — ${X} → ${M1}`, mnt.a1, px.a1 || {})
-      + barisJalur(`d — ${M1} → ${M2}`, mnt.d, px.d || {})
-      + barisJalur(`b1 — ${M1} → ${Y}`, null, px.b1 || {})
-      + barisJalur(`b2 — ${M2} → ${Y}`, mnt.b2, px.b2 || {})
-      + barisJalur(`c′ — ${X} → ${Y} (setelah rantai masuk)`, mnt.langsung, px.cp || {});
-    isiTakLangsung = jalurPerX(px, true);
+      + barisJalur(`a1 — ${X} → ${M1}`, a1Dim, px.a1 || {}, chipH(model, nX, 'a1_' + i))
+      + barisJalur(`d — ${M1} → ${M2}`, mnt.d, px.d || {}, chipH(model, nX, 'd'))
+      + barisJalur(`b1 — ${M1} → ${Y}`, null, px.b1 || {}, chipH(model, nX, 'b1'))
+      + barisJalur(`b2 — ${M2} → ${Y}`, mnt.b2, px.b2 || {}, chipH(model, nX, 'b2'))
+      + barisJalur(`c′ — ${X} → ${Y} (setelah rantai masuk)`, cDim, px.cp || {}, chipH(model, nX, 'langsung' + i));
+    isiTakLangsung = jalurPerX(px, true, model, nX, i);
   } else {  // Paralel
     const M1 = aman(nm.m1 || 'M1'), M2 = aman(nm.m2 || 'M2');
     judul = `Hasil mediasi paralel — ${X} → ${M1} / ${M2} → ${Y}`;
-    const cDiminta = (mnt.langsung || 0)
-      + (mnt.a1 || 0) * (mnt.b1 || 0) + (mnt.a2 || 0) * (mnt.b2 || 0);
+    const a1Dim = dimintaX('a1_', mnt.a1), a2Dim = dimintaX('a2_', mnt.a2),
+          cDim = dimintaX('langsung', mnt.langsung);
+    const cDiminta = (cDim || 0)
+      + (a1Dim || 0) * (mnt.b1 || 0) + (a2Dim || 0) * (mnt.b2 || 0);
     baris = barisJalur(`c — ${X} → ${Y} (tanpa perantara)`, cDiminta, px.c || {})
-      + barisJalur(`a1 — ${X} → ${M1}`, mnt.a1, px.a1 || {})
-      + barisJalur(`a2 — ${X} → ${M2}`, mnt.a2, px.a2 || {})
-      + barisJalur(`b1 — ${M1} → ${Y}`, mnt.b1, px.b1 || {})
-      + barisJalur(`b2 — ${M2} → ${Y}`, mnt.b2, px.b2 || {})
-      + barisJalur(`c′ — ${X} → ${Y} (setelah perantara masuk)`, mnt.langsung, px.cp || {});
-    isiTakLangsung = jalurPerX(px, false);
+      + barisJalur(`a1 — ${X} → ${M1}`, a1Dim, px.a1 || {}, chipH(model, nX, 'a1_' + i))
+      + barisJalur(`a2 — ${X} → ${M2}`, a2Dim, px.a2 || {}, chipH(model, nX, 'a2_' + i))
+      + barisJalur(`b1 — ${M1} → ${Y}`, mnt.b1, px.b1 || {}, chipH(model, nX, 'b1'))
+      + barisJalur(`b2 — ${M2} → ${Y}`, mnt.b2, px.b2 || {}, chipH(model, nX, 'b2'))
+      + barisJalur(`c′ — ${X} → ${Y} (setelah perantara masuk)`, cDim, px.cp || {}, chipH(model, nX, 'langsung' + i));
+    isiTakLangsung = jalurPerX(px, false, model, nX, i);
   }
   return `<div class="kartu">
     <span class="eyebrow">${judul}<\/span>
@@ -2301,9 +2618,9 @@ function gambarHasilMediasi(d) {
       <th>t<\/th><th>p<\/th><th>Hasil uji<\/th><\/tr><\/thead>
       <tbody>
         ${barisJalur(`c — ${X} → ${Y} (tanpa ${M})`, cDiminta, h.c || {})}
-        ${barisJalur(`a — ${X} → ${M}`, mnt.a, h.a || {})}
-        ${barisJalur(`b — ${M} → ${Y} (setelah ${X} masuk)`, mnt.b, h.b || {})}
-        ${barisJalur(`c′ — ${X} → ${Y} (setelah ${M} masuk)`, mnt.langsung, h.cp || {})}
+        ${barisJalur(`a — ${X} → ${M}`, mnt.a, h.a || {}, chipH('mediasi', 1, 'a1'))}
+        ${barisJalur(`b — ${M} → ${Y} (setelah ${X} masuk)`, mnt.b, h.b || {}, chipH('mediasi', 1, 'b'))}
+        ${barisJalur(`c′ — ${X} → ${Y} (setelah ${M} masuk)`, mnt.langsung, h.cp || {}, chipH('mediasi', 1, 'langsung1'))}
       <\/tbody>
     <\/table>
     <p class="samar" style="font-size:12.5px;margin:8px 0 0">
@@ -2318,7 +2635,7 @@ function gambarHasilMediasi(d) {
         <div class="angka-besar">${fmtB(tl.b)}<\/div><\/div>
       <div><div class="samar">Selang kepercayaan 95% (bootstrap)<\/div>
         <div style="font-size:17px"><strong>[${fmtB(tl.lo)}, ${fmtB(tl.hi)}]<\/strong><\/div><\/div>
-      <div>${sigTl
+      <div>${chipH('mediasi', 1, 'ind1')} ${sigTl
         ? '<span class="pita pita-hijau">Signifikan<\/span>'
         : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
     <\/div>
@@ -2353,7 +2670,7 @@ function gambarHasilMediasi(d) {
   // (30Nov26) X jamak: satu blok lengkap per X (a, c′, tak langsung,
   // jenis, kalimat). Kartu X1 di atas sudah tercakup di blok X1 — yang
   // tersisa hanya kartu galat + unduhan.
-  return perX.map(px => kartuPerXMediasi(px, d)).join('') + `<div class="kartu">
+  return perX.map((px, i) => kartuPerXMediasi(px, d, i)).join('') + `<div class="kartu">
     <span class="eyebrow">β terbaca vs β diminta<\/span>
     <div style="display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin:8px 0">
       <div><div class="samar">Selisih terbesar<\/div>
@@ -2451,7 +2768,11 @@ el('jalur-tombol').addEventListener('click', async () => {
   try {
     const cfg = JALUR_UI[JALUR_AKTIF];
     const params = {}, nama = {};
-    cfg.paths.forEach(q => { params[q.key] = JALUR_NILAI[q.key]; });
+    // (30Nov26) mediasi: params dari spesifikasi slider dinamis per X
+    // (a1/a2/.../langsung1/langsung2/...); moderasi dkk. tetap cfg.paths.
+    const daftarSlider = spesifikasiSliderJalur();
+    if (daftarSlider) daftarSlider.forEach(s => { params[s.key] = JALUR_NILAI[s.key]; });
+    else cfg.paths.forEach(q => { params[q.key] = JALUR_NILAI[q.key]; });
     cfg.names.forEach(q => { nama[q.key] = (JALUR_NAMA[q.key] || '').trim() || q.def; });
     // (30Nov26) nama X tambahan di mediasi dinamis — kunci tetap x2..x8.
     if (jalurMediasiX()) for (let i = 2; i <= JUMLAH_X; i++) nama['x' + i] = (JALUR_NAMA['x' + i] || '').trim() || ('X' + i);
@@ -2837,9 +3158,9 @@ function gambarHasilBerjenjang(d) {
   const h = d.hasil, mnt = d.diminta || {}, nm = d.nama || {};
   const X = aman(nm.x || 'X'), M1 = aman(nm.m1 || 'M1'),
         M2 = aman(nm.m2 || 'M2'), Y = aman(nm.y || 'Y');
-  const jl = (h.jalur || []).map(j => `
+  const jl = (h.jalur || []).map((j, idx) => `
     <div style="margin:8px 0">
-      <div class="samar">${aman(j.nama)}<\/div>
+      <div class="samar">${chipH('mediasi-berjenjang', 1, kunciHTakLangsung('mediasi-berjenjang', 1, idx))} ${aman(j.nama)}<\/div>
       <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap">
         <div style="font-size:17px"><strong>${fmtB(j.b)}<\/strong><\/div>
         <div class="samar" style="font-size:12.5px">[${fmtB(j.lo)}, ${fmtB(j.hi)}]<\/div>
@@ -2855,10 +3176,11 @@ function gambarHasilBerjenjang(d) {
       <thead><tr><th>Jalur<\/th><th>β diminta<\/th><th>β terbaca<\/th>
       <th>t<\/th><th>p<\/th><th>Hasil uji<\/th><\/tr><\/thead>
       <tbody>
-        ${barisJalur(`a1 — ${X} → ${M1}`, mnt.a1, h.a || {})}
-        ${barisJalur(`d — ${M1} → ${M2}`, mnt.d, h.d || {})}
-        ${barisJalur(`b2 — ${M2} → ${Y}`, mnt.b2, h.b || {})}
-        ${barisJalur(`c′ — ${X} → ${Y} (setelah rantai masuk)`, mnt.langsung, h.cp || {})}
+        ${barisJalur(`a1 — ${X} → ${M1}`, mnt.a1, h.a || {}, chipH('mediasi-berjenjang', 1, 'a1_1'))}
+        ${barisJalur(`d — ${M1} → ${M2}`, mnt.d, h.d || {}, chipH('mediasi-berjenjang', 1, 'd'))}
+        ${barisJalur(`b1 — ${M1} → ${Y} (setelah ${M2} masuk)`, null, h.b1 || {}, chipH('mediasi-berjenjang', 1, 'b1'))}
+        ${barisJalur(`b2 — ${M2} → ${Y}`, mnt.b2, h.b || {}, chipH('mediasi-berjenjang', 1, 'b2'))}
+        ${barisJalur(`c′ — ${X} → ${Y} (setelah rantai masuk)`, mnt.langsung, h.cp || {}, chipH('mediasi-berjenjang', 1, 'langsung1'))}
       <\/tbody>
     <\/table>
   <\/div>
@@ -2897,6 +3219,8 @@ function gambarHasilBerjenjang(d) {
 
 function gambarHasilUmum(d) {
   const h = d.hasil, nm = d.nama || {};
+  // jumlah X untuk pemetaan H: hitung kode X di kode_x ('X'/'X1'/'X2'...).
+  const nXUmum = Math.max(1, (d.kode_x || []).filter(c => /^X\d*$/.test(c)).length || 1);
   const kartuPersamaan = (h.persamaan || []).map(eq => {
     const baris = (eq.koef || []).map(k => {
       const labelKoef = k.interaksi
@@ -2906,8 +3230,12 @@ function gambarHasilUmum(d) {
         ? (k.p < 0.05 ? '<span class="pita pita-hijau">Memoderasi<\/span>'
                       : '<span class="pita pita-merah">Tidak memoderasi<\/span>')
         : pitaP(k.p);
+      // chip H (30Nov26): hanya model mediasi (paralel/berjenjang/
+      // campuran); moderasi tidak punya hipotesis H — chip kosong.
+      const chip = k.interaksi ? ''
+        : chipH(d.model, nXUmum, kunciHDariKoef(d.model, eq.target, k.nama));
       return `<tr>
-        <td data-label="Koefisien"><strong>${labelKoef}<\/strong><\/td>
+        <td data-label="Koefisien"><strong>${labelKoef}<\/strong>${chip ? ' ' + chip : ''}<\/td>
         <td class="angka" data-label="β diminta">${k.diminta == null ? '—' : fmtB(k.diminta)}<\/td>
         <td class="angka" data-label="β terbaca">${fmtB(k.b)}<\/td>
         <td class="angka" data-label="t">${fmtB(k.t, 2)}<\/td>
@@ -2932,9 +3260,9 @@ function gambarHasilUmum(d) {
   const kotakTakLangsung = (h.tak_langsung && h.tak_langsung.length)
     ? `<div class="kartu">
       <span class="eyebrow">Pengaruh tak langsung (bootstrap 95%)<\/span>
-      ${(h.tak_langsung || []).map(t => `
+      ${(h.tak_langsung || []).map((t, idx) => `
         <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin:8px 0">
-          <div class="samar" style="min-width:130px">${aman(t.nama)}<\/div>
+          <div class="samar" style="min-width:130px">${chipH(d.model, nXUmum, kunciHTakLangsung(d.model, nXUmum, idx))} ${aman(t.nama)}<\/div>
           <div style="font-size:17px"><strong>${fmtB(t.b)}<\/strong><\/div>
           <div class="samar" style="font-size:12.5px">[${fmtB(t.lo)}, ${fmtB(t.hi)}]<\/div>
           <div>${t.signifikan
@@ -2957,7 +3285,7 @@ function gambarHasilUmum(d) {
 
   // (30Nov26) X jamak: satu blok lengkap per X di ATAS tabel gabungan.
   const kartuPerX = (h.per_x && h.per_x.length)
-    ? h.per_x.map(px => kartuPerXMediasi(px, d)).join('')
+    ? h.per_x.map((px, i) => kartuPerXMediasi(px, d, i)).join('')
     : '';
 
   const s = `${kartuPerX}
