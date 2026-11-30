@@ -1504,15 +1504,15 @@ function tabelRantai(d) {
   blok.forEach(j => {
     baris += `<tr>
       <td data-label="Hubungan"><strong>${aman(j.dari)}<\/strong> → ${aman(j.ke)}<\/td>
-      <td class="angka" data-label="β">${Number(j.terbaca).toFixed(3)}<\/td>
-      <td class="angka" data-label="t">${Number(j.t).toFixed(2)}<\/td>
-      <td class="angka" data-label="p">${Number(j.p).toFixed(4)}<\/td>
+      <td class="angka" data-label="β">${fmtKoma(j.terbaca)}<\/td>
+      <td class="angka" data-label="t">${fmtKoma(j.t, 2)}<\/td>
+      <td class="angka" data-label="p">${fmtNilaiP(j.p)}<\/td>
       <td data-label="Keterangan"><span class="pita ${j.kelas}">${aman(j.label)}<\/span><\/td>
     <\/tr>`;
   });
   const setel = d.ranta_setel;
   const ket = (setel !== null && setel !== undefined)
-    ? ` Hubungan antar-X dirancang sebesar ${Number(setel).toFixed(2)}.`
+    ? ` Hubungan antar-X dirancang sebesar ${fmtKoma(setel, 2)}.`
     : '';
   return `<h3 style="margin:16px 0 6px">Bagian 2 — hubungan antar-X
       (berantai: X1→X2→…→X${blok.length + 1})<\/h3>
@@ -1535,10 +1535,10 @@ function tabelUji(d, blok, judulKecil, betaLabel) {
   blok.forEach(j => {
     baris += `<tr>
       <td data-label="Variabel"><strong>${aman(j.nama)}<\/strong> → Y<\/td>
-      <td class="angka" data-label="β diminta">${Number(j.diminta).toFixed(3)}<\/td>
-      <td class="angka" data-label="${aman(betaLabel)}">${Number(j.terbaca).toFixed(3)}<\/td>
-      <td class="angka" data-label="t">${Number(j.t).toFixed(2)}<\/td>
-      <td class="angka" data-label="p">${Number(j.p).toFixed(4)}<\/td>
+      <td class="angka" data-label="β diminta">${fmtKoma(j.diminta)}<\/td>
+      <td class="angka" data-label="${aman(betaLabel)}">${fmtKoma(j.terbaca)}<\/td>
+      <td class="angka" data-label="t">${fmtKoma(j.t, 2)}<\/td>
+      <td class="angka" data-label="p">${fmtNilaiP(j.p)}<\/td>
       <td data-label="Hasil uji"><span class="pita ${j.kelas}">${aman(j.label)}<\/span><\/td>
     <\/tr>`;
   });
@@ -1562,14 +1562,14 @@ function tabelAnova(f, judul) {
   }
   let baris = '';
   (f.tabel || []).forEach(b => {
-    const ang = (v, d) => (v === null || v === undefined) ? '—' : Number(v).toFixed(d);
+    const ang = (v, d) => fmtKoma(v, d);
     baris += `<tr>
       <td data-label="Sumber">${aman(b.sumber)}<\/td>
       <td class="angka" data-label="SS">${ang(b.ss, 3)}<\/td>
       <td class="angka" data-label="df">${b.df}<\/td>
       <td class="angka" data-label="MS">${ang(b.ms, 3)}<\/td>
       <td class="angka" data-label="F">${ang(b.F, 3)}<\/td>
-      <td class="angka" data-label="p">${ang(b.p, 4)}<\/td>
+      <td class="angka" data-label="p">${fmtNilaiP(b.p)}<\/td>
     <\/tr>`;
   });
   return `<h3 style="margin:16px 0 6px">${aman(judul)}<\/h3>
@@ -1679,12 +1679,12 @@ function tampilkanHasil(d) {
     <div class="baris-antara renggang">
       <div>
         <div class="samar">R² terukur<\/div>
-        <div class="angka-besar">${Number(d.r2).toFixed(3)}<\/div>
+        <div class="angka-besar">${fmtKoma(d.r2)}<\/div>
       <\/div>
       <div style="text-align:right">
         <div class="samar">Selisih terbesar<\/div>
         <div class="angka-besar" style="color:${d.galat_maks <= 0.05 ? 'var(--hijau)' : 'var(--amber)'}">
-          ${Number(d.galat_maks).toFixed(4)}<\/div>
+          ${fmtKoma(d.galat_maks, 4)}<\/div>
       <\/div>
     <\/div>
 
@@ -1891,8 +1891,8 @@ const JALUR_UI = {
     ],
     info: function(v) {
       const arah = q => q > 0.05 ? 'memperkuat' : q < -0.05 ? 'melemahkan' : 'hampir tidak ada efeknya';
-      return 'X×Z1 (' + fmtB(v.i1,2) + ') → <strong>' + arah(v.i1||0) +
-        '<\/strong>; X×Z2 (' + fmtB(v.i2,2) + ') → <strong>' + arah(v.i2||0) + '<\/strong>.'; },
+      return 'X×Z1 (' + fmtKoma(v.i1,2) + ') → <strong>' + arah(v.i1||0) +
+        '<\/strong>; X×Z2 (' + fmtKoma(v.i2,2) + ') → <strong>' + arah(v.i2||0) + '<\/strong>.'; },
     render: 'umum'
   },
   'moderasi-jalur-a': {
@@ -1916,7 +1916,7 @@ const JALUR_UI = {
     info: function(v) {
       const ia = v.ia||0;
       const arah = ia > 0.05 ? 'memperkuat' : ia < -0.05 ? 'melemahkan' : 'hampir tidak ada efeknya';
-      return 'Interaksi X×Z → M = ' + fmtB(ia,2) + ' → Z <strong>' + arah +
+      return 'Interaksi X×Z → M = ' + fmtKoma(ia,2) + ' → Z <strong>' + arah +
         '<\/strong> jalur X → M.'; },
     render: 'umum'
   },
@@ -1941,7 +1941,7 @@ const JALUR_UI = {
     info: function(v) {
       const ib = v.ib||0;
       const arah = ib > 0.05 ? 'memperkuat' : ib < -0.05 ? 'melemahkan' : 'hampir tidak ada efeknya';
-      return 'Interaksi M×Z → Y = ' + fmtB(ib,2) + ' → Z <strong>' + arah +
+      return 'Interaksi M×Z → Y = ' + fmtKoma(ib,2) + ' → Z <strong>' + arah +
         '<\/strong> jalur M → Y.'; },
     render: 'umum'
   },
@@ -1967,8 +1967,8 @@ const JALUR_UI = {
     ],
     info: function(v) {
       const arah = q => q > 0.05 ? 'memperkuat' : q < -0.05 ? 'melemahkan' : 'hampir tidak ada efeknya';
-      return 'X×Z → M (' + fmtB(v.ia,2) + ') → <strong>' + arah(v.ia||0) +
-        '<\/strong>; M×Z → Y (' + fmtB(v.ib,2) + ') → <strong>' + arah(v.ib||0) + '<\/strong>.'; },
+      return 'X×Z → M (' + fmtKoma(v.ia,2) + ') → <strong>' + arah(v.ia||0) +
+        '<\/strong>; M×Z → Y (' + fmtKoma(v.ib,2) + ') → <strong>' + arah(v.ib||0) + '<\/strong>.'; },
     render: 'umum'
   },
   'moderasi-3jalur': {
@@ -1994,8 +1994,8 @@ const JALUR_UI = {
     ],
     info: function(v) {
       const arah = q => q > 0.05 ? 'memperkuat' : q < -0.05 ? 'melemahkan' : 'hampir tidak ada efeknya';
-      return 'X×Z1 → M (' + fmtB(v.ia,2) + ') → <strong>' + arah(v.ia||0) +
-        '<\/strong>; M×Z2 → Y (' + fmtB(v.ib,2) + ') → <strong>' + arah(v.ib||0) + '<\/strong>.'; },
+      return 'X×Z1 → M (' + fmtKoma(v.ia,2) + ') → <strong>' + arah(v.ia||0) +
+        '<\/strong>; M×Z2 → Y (' + fmtKoma(v.ib,2) + ') → <strong>' + arah(v.ib||0) + '<\/strong>.'; },
     render: 'umum'
   },
   'gabungan': {
@@ -2021,7 +2021,7 @@ const JALUR_UI = {
     info: function(v) {
       const t = (v.a1||0)*(v.d||0)*(v.b2||0), ib = v.ib||0;
       const arah = ib > 0.05 ? 'memperkuat' : ib < -0.05 ? 'melemahkan' : 'hampir tidak ada efeknya';
-      return 'Tak langsung rantai ≈ <strong>' + fmtB(t,3) + '<\/strong>; ' +
+      return 'Tak langsung rantai ≈ <strong>' + fmtKoma(t,3) + '<\/strong>; ' +
         'Z <strong>' + arah + '<\/strong> jalur M2 → Y.'; },
     render: 'umum'
   },
@@ -2162,6 +2162,28 @@ function fmtB(v, d) {
   const n = Number(v);
   return (v === null || v === undefined || isNaN(n)) ? '—' : n.toFixed(d || 3);
 }
+function fmtKoma(v, d) {
+  // Angka tampil gaya Indonesia: koma desimal. HANYA untuk teks tampil,
+  // JANGAN dipakai untuk value <input> (input number dan slider wajib
+  // titik desimal). Nilai kosong tetap seperti fmtB.
+  return fmtB(v, d).replace('.', ',');
+}
+function fmtP(p) {
+  // Nilai p tampil dalam kalimat: "p < 0,001" atau "p = 0,0001".
+  // Tidak pernah "p = 0,0000": nilai p tidak pernah persis nol.
+  const v = fmtNilaiP(p);
+  if (v === fmtB(null)) return 'p = ' + v;
+  if (v.charAt(0) === '<') return 'p ' + v;
+  return 'p = ' + v;
+}
+function fmtNilaiP(p) {
+  // Nilai p untuk SEL TABEL (kepala kolom sudah "p"): tanpa awalan "p = ",
+  // tidak pernah "0,0000", kosong tetap seperti dulu.
+  const n = Number(p);
+  if (p === null || p === undefined || isNaN(n)) return fmtB(null);
+  if (n < 0.001) return '< 0,001';
+  return fmtKoma(n, 4);
+}
 
 /* ═══════════════════════════════════════════════════════════════════════
    INTERPRETASI DETERMINISTIK (30Nov26, Tugas 2), NOL panggilan AI.
@@ -2192,30 +2214,41 @@ function _gabungDan(arr) {
 function _arahBeta(beta, signifikan) {
   // Frasa pengaruh untuk satu koefisien terukur.
   if (!signifikan) return 'tidak terbukti berpengaruh signifikan';
-  if (beta > 0) return 'berpengaruh positif';
-  if (beta < 0) return 'berpengaruh negatif';
+  if (beta > 0) return 'berpengaruh positif dan signifikan';
+  if (beta < 0) return 'berpengaruh negatif dan signifikan';
   return 'tidak berpengaruh';
 }
 function _kalimatUji(e) {
   // Satu kalimat baku untuk satu entri uji terukur.
   // e: {h, peran, jenis, dari, ke, lewat, rantai, rumus, beta, p, lo, hi,
   //     signifikan}
-  const vonis = e.signifikan ? 'diterima' : 'ditolak';
+  // Standar penulisan ilmiah Indonesia: keputusan ditulis lengkap
+  // "H0 ditolak dan H1 diterima" (bukan "(diterima)" saja); p sangat kecil
+  // ditulis "p < 0,001", bukan "p = 0,0000"; desimal berkoma.
   const labelJalur = e.jenis === 'tidak'
     ? `jalur tak langsung ${e.dari} → ${e.lewat} → ${e.ke}`
     : (e.peran === 'langsung'
         ? `jalur langsung ${e.dari} → ${e.ke}`
         : `jalur ${e.peran} ${e.dari} → ${e.ke}`);
+  const h = 'H' + e.h;
   if (e.jenis === 'tidak') {
     const lewat = e.rantai ? `Rantai ${e.lewat}` : e.lewat;
     const kata = e.signifikan ? 'memediasi' : 'tidak terbukti memediasi';
-    return `H${e.h} (${labelJalur}): ${e.rumus} = ${fmtB(e.beta)}, ` +
-      `selang kepercayaan 95% [${fmtB(e.lo)}, ${fmtB(e.hi)}] (${vonis}). ` +
-      `${lewat} ${kata} pengaruh ${e.dari} terhadap ${e.ke}.`;
+    const lewati = e.signifikan ? 'tidak melewati nol' : 'melewati nol';
+    const putus = e.signifikan
+      ? `maka H0 ditolak dan ${h} diterima`
+      : `maka H0 diterima dan ${h} ditolak`;
+    return `${h} (${labelJalur}): ${e.rumus} = ${fmtKoma(e.beta)}, ` +
+      `selang kepercayaan 95% [${fmtKoma(e.lo)}, ${fmtKoma(e.hi)}] ${lewati}, ` +
+      `${putus}. Artinya, ${lewat} ${kata} pengaruh ${e.dari} terhadap ${e.ke}.`;
   }
   const arah = _arahBeta(e.beta, e.signifikan);
-  return `H${e.h} (${labelJalur}): β = ${fmtB(e.beta)}, p = ${fmtB(e.p, 4)} ` +
-    `(${vonis}). ${e.dari} ${arah} terhadap ${e.ke}.`;
+  const banding = e.signifikan ? '(p < 0,05)' : '(p ≥ 0,05)';
+  const putus = e.signifikan
+    ? `maka H0 ditolak dan ${h} diterima`
+    : `maka H0 diterima dan ${h} ditolak`;
+  return `${h} (${labelJalur}): β = ${fmtKoma(e.beta)}, ${fmtP(e.p)} ` +
+    `${banding}, ${putus}. Artinya, ${e.dari} ${arah} terhadap ${e.ke}.`;
 }
 function nomorH(model, nX, kunci) {
   // Nomor H (angka saja) dari satu kunci jalur — null bila jalurnya
@@ -2362,8 +2395,8 @@ function kartuInterpretasiJalur(d) {
   const eqY = (h.persamaan || []).find(eq => eq.target === 'Y');
   const r2kal = (eqY && Number.isFinite(Number(eqY.r2)))
     ? `<p style="margin:8px 0 0">Persamaan ${aman(eqY.nama_target || 'Y')} menjelaskan ` +
-      `${(Number(eqY.r2) * 100).toFixed(1)}% varians ${aman(eqY.nama_target || 'Y')} ` +
-      `(R² = ${fmtB(eqY.r2)}).<\/p>` : '';
+      `${fmtKoma(Number(eqY.r2) * 100, 1)}% varians ${aman(eqY.nama_target || 'Y')} ` +
+      `(R² = ${fmtKoma(eqY.r2)}).<\/p>` : '';
   return `<div class="kartu interpretasi">
     <span class="eyebrow">Interpretasi<\/span>
     <p class="samar" style="margin:6px 0 8px">Kalimat di bawah ini dibaca
@@ -2389,14 +2422,15 @@ function kartuInterpretasiKlasik(d) {
   const kalimat = blok.map(j => {
     const beta = Number(j.terbaca), sig = _sigP(j.p);
     const arah = _arahBeta(beta, sig);
-    return `<li>${aman(j.nama || 'X')} → ${Y}: β = ${fmtB(beta)}, ` +
-      `p = ${fmtB(j.p, 4)} (${sig ? 'signifikan' : 'tidak signifikan'}). ` +
-      `${aman(j.nama || 'X')} ${arah} terhadap ${Y}.<\/li>`;
+    return `<li>${aman(j.nama || 'X')} → ${Y}: β = ${fmtKoma(beta)}, ` +
+      `${fmtP(j.p)} ${sig ? '(p < 0,05)' : '(p ≥ 0,05)'}, ` +
+      `${sig ? 'maka H0 ditolak dan Ha diterima' : 'maka H0 diterima dan Ha ditolak'}. ` +
+      `Artinya, ${aman(j.nama || 'X')} ${arah} terhadap ${Y}.<\/li>`;
   }).join('');
   const r2 = Number(d.r2);
   const r2kal = Number.isFinite(r2)
-    ? `<p style="margin:8px 0 0">Model menjelaskan ${(r2 * 100).toFixed(1)}% ` +
-      `varians ${Y} (R² = ${fmtB(r2)}).<\/p>` : '';
+    ? `<p style="margin:8px 0 0">Model menjelaskan ${fmtKoma(r2 * 100, 1)}% ` +
+      `varians ${Y} (R² = ${fmtKoma(r2)}).<\/p>` : '';
   // Uji F (simultan) dari tabel ANOVA bila bisa dihitung dan memang
   // tampil di halaman (bukan untuk sederhana X jamak: ANOVA-nya per X).
   let fkal = '';
@@ -2406,7 +2440,9 @@ function kartuInterpretasiKlasik(d) {
     const sigF = _sigP(barisF.p);
     fkal = `<p style="margin:8px 0 0">Secara bersama-sama, semua X ` +
       `${sigF ? 'berpengaruh signifikan' : 'tidak terbukti berpengaruh signifikan'} ` +
-      `terhadap ${Y} (uji F = ${fmtB(barisF.F)}, p = ${fmtB(barisF.p, 4)}).<\/p>`;
+      `terhadap ${Y} (uji F = ${fmtKoma(barisF.F)}, ${fmtP(barisF.p)} ` +
+      `${sigF ? '(p < 0,05)' : '(p ≥ 0,05)'}, ` +
+      `maka H0 ${sigF ? 'ditolak dan Ha diterima' : 'diterima dan Ha ditolak'}).<\/p>`;
   }
   const sigNama = blok.filter(j => _sigP(j.p)).map(j => j.nama || 'X');
   const takNama = blok.filter(j => !_sigP(j.p)).map(j => j.nama || 'X');
@@ -2547,7 +2583,7 @@ function infoTakLangsungPerX() {
     for (let i = 1; i <= k; i++) {
       const a = _nilaiJalur('a' + i, 0.50);
       isi.push(`<strong>${hInd('ind', i)} · ${aman(namaX(i))}<\/strong>: a×b = ` +
-        `${fmtB(a, 2)} × ${fmtB(b, 2)} = <strong>${fmtB(a * b, 3)}<\/strong> ` +
+        `${fmtKoma(a, 2)} × ${fmtKoma(b, 2)} = <strong>${fmtKoma(a * b, 3)}<\/strong> ` +
         chipPrediksiInd(statusTakLangsung(a, b, nSah())));
     }
     return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
@@ -2558,11 +2594,11 @@ function infoTakLangsungPerX() {
     for (let i = 1; i <= k; i++) {
       const a1 = _nilaiJalur('a1_' + i, 0.50), a2 = _nilaiJalur('a2_' + i, 0.45);
       isi.push(`<strong>${aman(namaX(i))}<\/strong>: via M1 ` +
-        `${fmtB(a1 * b1, 3)} (${hInd('ind1', i)}) ` +
+        `${fmtKoma(a1 * b1, 3)} (${hInd('ind1', i)}) ` +
         `${chipPrediksiInd(statusTakLangsung(a1, b1, nSah()))}, via M2 ` +
-        `${fmtB(a2 * b2, 3)} (${hInd('ind2', i)}) ` +
+        `${fmtKoma(a2 * b2, 3)} (${hInd('ind2', i)}) ` +
         `${chipPrediksiInd(statusTakLangsung(a2, b2, nSah()))}, total ` +
-        `<strong>${fmtB(a1 * b1 + a2 * b2, 3)}<\/strong>`);
+        `<strong>${fmtKoma(a1 * b1 + a2 * b2, 3)}<\/strong>`);
     }
     return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
   }
@@ -2573,7 +2609,7 @@ function infoTakLangsungPerX() {
       const a1 = _nilaiJalur('a1_' + i, 0.55);
       isi.push(`<strong>${aman(namaX(i))}<\/strong>: via M1, ` +
         `(${hInd('ind1', i)}; β b1 tidak punya target), rantai ` +
-        `${fmtB(a1 * d * b2, 3)} (${hInd('ind2', i)}) ` +
+        `${fmtKoma(a1 * d * b2, 3)} (${hInd('ind2', i)}) ` +
         `${chipPrediksiInd(statusRantai(a1, d, b2, nSah()))}`);
     }
     return 'Perkiraan pengaruh tak langsung per X — ' + isi.join('; ') + '.';
@@ -2582,11 +2618,11 @@ function infoTakLangsungPerX() {
     const a1 = _nilaiJalur('a1', 0.50), a2 = _nilaiJalur('a2', 0.40),
           d = _nilaiJalur('d', 0.35), b1 = _nilaiJalur('b1', 0.30),
           b2 = _nilaiJalur('b2', 0.30);
-    return 'Tiga jalur tak langsung: via M1 = <strong>' + fmtB(a1 * b1, 3) +
+    return 'Tiga jalur tak langsung: via M1 = <strong>' + fmtKoma(a1 * b1, 3) +
       '<\/strong> (H7) ' + chipPrediksiInd(statusTakLangsung(a1, b1, nSah())) +
-      ', via M2 = <strong>' + fmtB(a2 * b2, 3) +
+      ', via M2 = <strong>' + fmtKoma(a2 * b2, 3) +
       '<\/strong> (H8) ' + chipPrediksiInd(statusTakLangsung(a2, b2, nSah())) +
-      ', via M1→M2 = <strong>' + fmtB(a1 * d * b2, 3) +
+      ', via M1→M2 = <strong>' + fmtKoma(a1 * d * b2, 3) +
       '<\/strong> (H9) ' + chipPrediksiInd(statusRantai(a1, d, b2, nSah())) + '.';
   }
   return '';
@@ -2606,7 +2642,7 @@ function segarkanInfoJalur() {
   if (typeof _ci === 'function') { info.innerHTML = _ci(JALUR_NILAI); return; }
   const bi = JALUR_NILAI.interaksi || 0;
   const arah = bi > 0.05 ? 'memperkuat' : bi < -0.05 ? 'melemahkan' : 'hampir tidak ada efeknya';
-  info.innerHTML = `Interaksi ${fmtB(bi, 2)} (${bi >= 0 ? '+' : '−'}) → Z <strong>${arah}<\/strong> pengaruh X ke Y.`;
+  info.innerHTML = `Interaksi ${fmtKoma(bi, 2)} (${bi >= 0 ? '+' : '−'}) → Z <strong>${arah}<\/strong> pengaruh X ke Y.`;
 }
 
 function bangunNamaXJalur() {
@@ -2897,10 +2933,10 @@ function barisJalur(namaJalur, diminta, h, tagH) {
   // tagH (opsional): chip "Hn · Langsung/Tidak langsung" dari chipH().
   return `<tr>
     <td data-label="Jalur"><strong>${aman(namaJalur)}<\/strong>${tagH ? ' ' + tagH : ''}<\/td>
-    <td class="angka" data-label="β diminta">${fmtB(diminta)}<\/td>
-    <td class="angka" data-label="β terbaca">${fmtB(h.b)}<\/td>
-    <td class="angka" data-label="t">${fmtB(h.t, 2)}<\/td>
-    <td class="angka" data-label="p">${fmtB(h.p, 4)}<\/td>
+    <td class="angka" data-label="β diminta">${fmtKoma(diminta)}<\/td>
+    <td class="angka" data-label="β terbaca">${fmtKoma(h.b)}<\/td>
+    <td class="angka" data-label="t">${fmtKoma(h.t, 2)}<\/td>
+    <td class="angka" data-label="p">${fmtNilaiP(h.p)}<\/td>
     <td data-label="Hasil uji">${pitaP(h.p)}<\/td>
   <\/tr>`;
 }
@@ -3091,7 +3127,7 @@ function peringatanTercapai(d) {
   const buruk = jalurTerburuk(d);
   if (SESUAIKAN_MENTOK) {
     const baris = buruk
-      ? ` Angka terdekat yang bisa dicapai untuk ${aman(buruk.judul)} adalah ${fmtB(buruk.terbaca, 2)} (kamu minta ${fmtB(buruk.diminta, 2)}).`
+      ? ` Angka terdekat yang bisa dicapai untuk ${aman(buruk.judul)} adalah ${fmtKoma(buruk.terbaca, 2)} (kamu minta ${fmtKoma(buruk.diminta, 2)}).`
       : '';
     return `<div class="catatan merah" style="margin-top:10px">
     ${ikonKecil('alert-triangle', 16)}
@@ -3101,8 +3137,8 @@ function peringatanTercapai(d) {
   <\/div>`;
   }
   const baris = buruk
-    ? ` ${aman(buruk.judul)} kamu minta ${fmtB(buruk.diminta, 2)}, yang keluar ${fmtB(buruk.terbaca, 2)}, selisih ${fmtB(buruk.selisih, 2)}.`
-    : ` Selisih terbesar ${fmtB(d.galat_maks, 3)}.`;
+    ? ` ${aman(buruk.judul)} kamu minta ${fmtKoma(buruk.diminta, 2)}, yang keluar ${fmtKoma(buruk.terbaca, 2)}, selisih ${fmtKoma(buruk.selisih, 2)}.`
+    : ` Selisih terbesar ${fmtKoma(d.galat_maks, 3)}.`;
   return `<div class="catatan merah" style="margin-top:10px">
     ${ikonKecil('alert-triangle', 16)}
     <div><strong>Data ini tetap benar dan bisa dipakai.<\/strong>
@@ -3223,8 +3259,8 @@ function jalurPerX(px, berjenjang, model, nX, xi) {
     <div style="margin:8px 0">
       <div class="samar">${chipH(model, nX, kunciHTakLangsung(model, nX, (xi - 1) * 2 + idx))} ${aman(j.nama)}<\/div>
       <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap">
-        <div style="font-size:17px"><strong>${fmtB(j.b)}<\/strong><\/div>
-        <div class="samar" style="font-size:12.5px">[${fmtB(j.lo)}, ${fmtB(j.hi)}]<\/div>
+        <div style="font-size:17px"><strong>${fmtKoma(j.b)}<\/strong><\/div>
+        <div class="samar" style="font-size:12.5px">[${fmtKoma(j.lo)}, ${fmtKoma(j.hi)}]<\/div>
         <div>${j.signifikan
           ? '<span class="pita pita-hijau">Signifikan<\/span>'
           : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
@@ -3233,7 +3269,7 @@ function jalurPerX(px, berjenjang, model, nX, xi) {
     <\/div>`).join('');
   const total = `<div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin:8px 0">
     <div class="samar">Total tak langsung<\/div>
-    <div style="font-size:17px"><strong>${fmtB(tl.b)}<\/strong><\/div>
+    <div style="font-size:17px"><strong>${fmtKoma(tl.b)}<\/strong><\/div>
     <div>${tl.signifikan
       ? '<span class="pita pita-hijau">Signifikan<\/span>'
       : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
@@ -3277,9 +3313,9 @@ function kartuPerXMediasi(px, d, idx) {
       + barisJalur(`c′ — ${X} → ${Y} (setelah ${M} masuk)`, cDim, px.cp || {}, chipH(model, nX, 'langsung' + i));
     isiTakLangsung = `<div style="display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin:10px 0">
       <div><div class="samar">a × b<\/div>
-        <div class="angka-besar">${fmtB(tl.b)}<\/div><\/div>
+        <div class="angka-besar">${fmtKoma(tl.b)}<\/div><\/div>
       <div><div class="samar">Selang kepercayaan 95% (bootstrap)<\/div>
-        <div style="font-size:17px"><strong>[${fmtB(tl.lo)}, ${fmtB(tl.hi)}]<\/strong><\/div><\/div>
+        <div style="font-size:17px"><strong>[${fmtKoma(tl.lo)}, ${fmtKoma(tl.hi)}]<\/strong><\/div><\/div>
       <div>${chipH(model, nX, 'ind' + i)} ${tl.signifikan
         ? '<span class="pita pita-hijau">Signifikan<\/span>'
         : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
@@ -3353,16 +3389,16 @@ function gambarHasilMediasi(d) {
     <\/table>
     <p class="samar" style="font-size:12.5px;margin:8px 0 0">
       β diminta untuk jalur c tidak disetel langsung — tersirat dari
-      c′ + a×b = ${fmtB(mnt.langsung, 2)} + ${fmtB(mnt.a * mnt.b, 3)} = ${fmtB(cDiminta)}.<\/p>
+      c′ + a×b = ${fmtKoma(mnt.langsung, 2)} + ${fmtKoma(mnt.a * mnt.b, 3)} = ${fmtKoma(cDiminta)}.<\/p>
   <\/div>
 
   <div class="kartu">
     <span class="eyebrow">Pengaruh tak langsung (a × b)<\/span>
     <div style="display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin:10px 0">
       <div><div class="samar">a × b<\/div>
-        <div class="angka-besar">${fmtB(tl.b)}<\/div><\/div>
+        <div class="angka-besar">${fmtKoma(tl.b)}<\/div><\/div>
       <div><div class="samar">Selang kepercayaan 95% (bootstrap)<\/div>
-        <div style="font-size:17px"><strong>[${fmtB(tl.lo)}, ${fmtB(tl.hi)}]<\/strong><\/div><\/div>
+        <div style="font-size:17px"><strong>[${fmtKoma(tl.lo)}, ${fmtKoma(tl.hi)}]<\/strong><\/div><\/div>
       <div>${chipH('mediasi', 1, 'ind1')} ${sigTl
         ? '<span class="pita pita-hijau">Signifikan<\/span>'
         : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
@@ -3381,7 +3417,7 @@ function gambarHasilMediasi(d) {
     <div style="display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin:8px 0">
       <div><div class="samar">Selisih terbesar<\/div>
         <div class="angka-besar" style="color:${d.galat_maks <= 0.05 ? 'var(--hijau)' : 'var(--amber)'}">
-          ${fmtB(d.galat_maks, 4)}<\/div><\/div>
+          ${fmtKoma(d.galat_maks, 4)}<\/div><\/div>
       <div><div class="samar">Responden<\/div>
         <div style="font-size:17px"><strong>${d.n}<\/strong><\/div><\/div>
     <\/div>
@@ -3403,7 +3439,7 @@ function gambarHasilMediasi(d) {
     <div style="display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin:8px 0">
       <div><div class="samar">Selisih terbesar<\/div>
         <div class="angka-besar" style="color:${d.galat_maks <= 0.05 ? 'var(--hijau)' : 'var(--amber)'}">
-          ${fmtB(d.galat_maks, 4)}<\/div><\/div>
+          ${fmtKoma(d.galat_maks, 4)}<\/div><\/div>
       <div><div class="samar">Responden<\/div>
         <div style="font-size:17px"><strong>${d.n}<\/strong><\/div><\/div>
     <\/div>
@@ -3433,7 +3469,7 @@ function gambarHasilModerasi(d) {
       <\/tbody>
     <\/table>
     <p class="samar" style="font-size:13px;margin:8px 0 0">R² langkah 1 =
-      <strong>${fmtB(t1.r2)}<\/strong> — sebesar ini ${X} dan ${Z} menerangkan ${Y}
+      <strong>${fmtKoma(t1.r2)}<\/strong> — sebesar ini ${X} dan ${Z} menerangkan ${Y}
       tanpa interaksi.<\/p>
   <\/div>
 
@@ -3445,21 +3481,21 @@ function gambarHasilModerasi(d) {
       <tbody>
         <tr><td data-label="Pengaruh"><strong>${X} → ${Y}<\/strong><\/td>
           <td class="angka" data-label="β diminta">—<\/td>
-          <td class="angka" data-label="β terbaca">${fmtB((t2.x || {}).b)}<\/td>
-          <td class="angka" data-label="t">${fmtB((t2.x || {}).t, 2)}<\/td>
-          <td class="angka" data-label="p">${fmtB((t2.x || {}).p, 4)}<\/td>
+          <td class="angka" data-label="β terbaca">${fmtKoma((t2.x || {}).b)}<\/td>
+          <td class="angka" data-label="t">${fmtKoma((t2.x || {}).t, 2)}<\/td>
+          <td class="angka" data-label="p">${fmtNilaiP((t2.x || {}).p)}<\/td>
           <td data-label="Hasil uji">${pitaP((t2.x || {}).p)}<\/td><\/tr>
         <tr><td data-label="Pengaruh"><strong>${Z} → ${Y}<\/strong><\/td>
           <td class="angka" data-label="β diminta">—<\/td>
-          <td class="angka" data-label="β terbaca">${fmtB((t2.z || {}).b)}<\/td>
-          <td class="angka" data-label="t">${fmtB((t2.z || {}).t, 2)}<\/td>
-          <td class="angka" data-label="p">${fmtB((t2.z || {}).p, 4)}<\/td>
+          <td class="angka" data-label="β terbaca">${fmtKoma((t2.z || {}).b)}<\/td>
+          <td class="angka" data-label="t">${fmtKoma((t2.z || {}).t, 2)}<\/td>
+          <td class="angka" data-label="p">${fmtNilaiP((t2.z || {}).p)}<\/td>
           <td data-label="Hasil uji">${pitaP((t2.z || {}).p)}<\/td><\/tr>
         ${barisJalur(`Interaksi ${X}×${Z} → ${Y}`, mnt.interaksi, intr)}
       <\/tbody>
     <\/table>
     <p class="samar" style="font-size:13px;margin:8px 0 0">R² langkah 2 =
-      <strong>${fmtB(t2.r2)}<\/strong> · kenaikan <strong>ΔR² = ${fmtB(h.delta_r2, 4)}<\/strong>.
+      <strong>${fmtKoma(t2.r2)}<\/strong> · kenaikan <strong>ΔR² = ${fmtKoma(h.delta_r2, 4)}<\/strong>.
       Koefisien ${X} dan ${Z} pada langkah 2 <em>bisa bergeser<\/em> setelah interaksi
       masuk — itu wajar: pengaruhnya kini tergantung tingkat ${Z}.<\/p>
   <\/div>
@@ -3475,7 +3511,7 @@ function gambarHasilModerasi(d) {
     <div style="display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin:8px 0">
       <div><div class="samar">Selisih terbesar<\/div>
         <div class="angka-besar" style="color:${d.galat_maks <= 0.05 ? 'var(--hijau)' : 'var(--amber)'}">
-          ${fmtB(d.galat_maks, 4)}<\/div><\/div>
+          ${fmtKoma(d.galat_maks, 4)}<\/div><\/div>
       <div><div class="samar">Responden<\/div>
         <div style="font-size:17px"><strong>${d.n}<\/strong><\/div><\/div>
     <\/div>
@@ -3916,8 +3952,8 @@ function gambarHasilBerjenjang(d) {
     <div style="margin:8px 0">
       <div class="samar">${chipH('mediasi-berjenjang', 1, kunciHTakLangsung('mediasi-berjenjang', 1, idx))} ${aman(j.nama)}<\/div>
       <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap">
-        <div style="font-size:17px"><strong>${fmtB(j.b)}<\/strong><\/div>
-        <div class="samar" style="font-size:12.5px">[${fmtB(j.lo)}, ${fmtB(j.hi)}]<\/div>
+        <div style="font-size:17px"><strong>${fmtKoma(j.b)}<\/strong><\/div>
+        <div class="samar" style="font-size:12.5px">[${fmtKoma(j.lo)}, ${fmtKoma(j.hi)}]<\/div>
         <div>${j.signifikan
           ? '<span class="pita pita-hijau">Signifikan<\/span>'
           : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
@@ -3956,7 +3992,7 @@ function gambarHasilBerjenjang(d) {
     <div style="display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin:8px 0">
       <div><div class="samar">Selisih terbesar<\/div>
         <div class="angka-besar" style="color:${d.galat_maks <= 0.05 ? 'var(--hijau)' : 'var(--amber)'}">
-          ${fmtB(d.galat_maks, 4)}<\/div><\/div>
+          ${fmtKoma(d.galat_maks, 4)}<\/div><\/div>
       <div><div class="samar">Responden<\/div>
         <div style="font-size:17px"><strong>${d.n}<\/strong><\/div><\/div>
     <\/div>
@@ -3990,16 +4026,16 @@ function gambarHasilUmum(d) {
         : chipH(d.model, nXUmum, kunciHDariKoef(d.model, eq.target, k.nama));
       return `<tr>
         <td data-label="Koefisien"><strong>${labelKoef}<\/strong>${chip ? ' ' + chip : ''}<\/td>
-        <td class="angka" data-label="β diminta">${k.diminta == null ? '—' : fmtB(k.diminta)}<\/td>
-        <td class="angka" data-label="β terbaca">${fmtB(k.b)}<\/td>
-        <td class="angka" data-label="t">${fmtB(k.t, 2)}<\/td>
-        <td class="angka" data-label="p">${fmtB(k.p, 4)}<\/td>
+        <td class="angka" data-label="β diminta">${k.diminta == null ? '—' : fmtKoma(k.diminta)}<\/td>
+        <td class="angka" data-label="β terbaca">${fmtKoma(k.b)}<\/td>
+        <td class="angka" data-label="t">${fmtKoma(k.t, 2)}<\/td>
+        <td class="angka" data-label="p">${fmtNilaiP(k.p)}<\/td>
         <td data-label="Hasil uji">${pita}<\/td>
       <\/tr>`;
     }).join('');
     const r2info = eq.delta_r2 != null
-      ? `R² = ${fmtB(eq.r2)} (naik ${fmtB(eq.delta_r2, 4)} setelah interaksi masuk)`
-      : `R² = ${fmtB(eq.r2)}`;
+      ? `R² = ${fmtKoma(eq.r2)} (naik ${fmtKoma(eq.delta_r2, 4)} setelah interaksi masuk)`
+      : `R² = ${fmtKoma(eq.r2)}`;
     return `<div class="kartu">
       <span class="eyebrow">Persamaan: ${aman(eq.nama_target || eq.target)}<\/span>
       <div class="samar" style="font-size:13px;margin:6px 0">${r2info}<\/div>
@@ -4017,8 +4053,8 @@ function gambarHasilUmum(d) {
       ${(h.tak_langsung || []).map((t, idx) => `
         <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin:8px 0">
           <div class="samar" style="min-width:130px">${chipH(d.model, nXUmum, kunciHTakLangsung(d.model, nXUmum, idx))} ${aman(t.nama)}<\/div>
-          <div style="font-size:17px"><strong>${fmtB(t.b)}<\/strong><\/div>
-          <div class="samar" style="font-size:12.5px">[${fmtB(t.lo)}, ${fmtB(t.hi)}]<\/div>
+          <div style="font-size:17px"><strong>${fmtKoma(t.b)}<\/strong><\/div>
+          <div class="samar" style="font-size:12.5px">[${fmtKoma(t.lo)}, ${fmtKoma(t.hi)}]<\/div>
           <div>${t.signifikan
             ? '<span class="pita pita-hijau">Signifikan<\/span>'
             : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
@@ -4031,7 +4067,7 @@ function gambarHasilUmum(d) {
       ${(h.kondisional || []).map(c => `
         <div style="display:flex;gap:14px;align-items:baseline;margin:6px 0">
           <div class="samar" style="min-width:130px">${aman(c.nama)}<\/div>
-          <div style="font-size:16px"><strong>${fmtB(c.b)}<\/strong><\/div>
+          <div style="font-size:16px"><strong>${fmtKoma(c.b)}<\/strong><\/div>
         <\/div>`).join('')}
       <p class="samar" style="font-size:12px;margin:6px 0 0">Ilustrasi:
       seberapa besar pengaruh tak langsung saat penguatnya rendah / sedang / tinggi.<\/p>
@@ -4057,7 +4093,7 @@ function gambarHasilUmum(d) {
     <div style="display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin:8px 0">
       <div><div class="samar">Selisih terbesar<\/div>
         <div class="angka-besar" style="color:${d.galat_maks <= 0.05 ? 'var(--hijau)' : 'var(--amber)'}">
-          ${fmtB(d.galat_maks, 4)}<\/div><\/div>
+          ${fmtKoma(d.galat_maks, 4)}<\/div><\/div>
       <div><div class="samar">Responden<\/div>
         <div style="font-size:17px"><strong>${d.n}<\/strong><\/div><\/div>
     <\/div>
