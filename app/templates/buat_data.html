@@ -2419,12 +2419,15 @@ function kartuInterpretasiKlasik(d) {
     : ((d.bersama && d.bersama.length) ? d.bersama : (d.terpisah || []));
   if (!blok.length) return '';
   const Y = 'Y';
-  const kalimat = blok.map(j => {
+  // Hipotesis bernomor seperti di mediasi: H1 = X pertama yang tampil,
+  // H2 = X kedua, dst. (30Nov26, langkah 2 penyempurnaan klasik).
+  const kalimat = blok.map((j, i) => {
     const beta = Number(j.terbaca), sig = _sigP(j.p);
     const arah = _arahBeta(beta, sig);
-    return `<li>${aman(j.nama || 'X')} → ${Y}: β = ${fmtKoma(beta)}, ` +
+    const h = 'H' + (i + 1);
+    return `<li>${h} (${aman(j.nama || 'X')} → ${Y}): β = ${fmtKoma(beta)}, ` +
       `${fmtP(j.p)} ${sig ? '(p < 0,05)' : '(p ≥ 0,05)'}, ` +
-      `${sig ? 'maka H0 ditolak dan Ha diterima' : 'maka H0 diterima dan Ha ditolak'}. ` +
+      `${sig ? 'maka H0 ditolak dan ' + h + ' diterima' : 'maka H0 diterima dan ' + h + ' ditolak'}. ` +
       `Artinya, ${aman(j.nama || 'X')} ${arah} terhadap ${Y}.<\/li>`;
   }).join('');
   const r2 = Number(d.r2);
@@ -2444,12 +2447,13 @@ function kartuInterpretasiKlasik(d) {
       `${sigF ? '(p < 0,05)' : '(p ≥ 0,05)'}, ` +
       `maka H0 ${sigF ? 'ditolak dan Ha diterima' : 'diterima dan Ha ditolak'}).<\/p>`;
   }
-  const sigNama = blok.filter(j => _sigP(j.p)).map(j => j.nama || 'X');
-  const takNama = blok.filter(j => !_sigP(j.p)).map(j => j.nama || 'X');
+  // Simpulan mendaftar nomor H seperti di mediasi, bukan nama X.
+  const diterima = blok.map((j, i) => 'H' + (i + 1)).filter((h, i) => _sigP(blok[i].p));
+  const ditolak = blok.map((j, i) => 'H' + (i + 1)).filter((h, i) => !_sigP(blok[i].p));
   let simpulan = 'Simpulan: ';
-  if (!takNama.length) simpulan += `semua X (${_gabungDan(sigNama)}) berpengaruh signifikan terhadap ${Y}.`;
-  else if (!sigNama.length) simpulan += `tidak satu pun X terbukti berpengaruh signifikan terhadap ${Y}.`;
-  else simpulan += `${_gabungDan(sigNama)} berpengaruh signifikan terhadap ${Y}; ${_gabungDan(takNama)} tidak terbukti berpengaruh signifikan.`;
+  if (!ditolak.length) simpulan += `semua ${blok.length} hipotesis diterima.`;
+  else if (!diterima.length) simpulan += `semua ${blok.length} hipotesis ditolak.`;
+  else simpulan += `${_gabungDan(diterima)} diterima; ${_gabungDan(ditolak)} ditolak.`;
   return `<div class="kartu interpretasi">
     <span class="eyebrow">Interpretasi<\/span>
     <p class="samar" style="margin:6px 0 8px">Kalimat di bawah ini dibaca
