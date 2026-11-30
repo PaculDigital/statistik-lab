@@ -20,12 +20,17 @@ HALAMAN = [
 
 
 def ip_kontainer() -> str:
+    # 30Nov26: kontainer kini di DUA jaringan — pola lama menempel dua IP
+    # jadi satu ("172.17.0.10172.22.0.4") sehingga semua fetch gagal DNS.
+    # Pisah dengan spasi, lalu ambil IP bridge (172.17.x).
     r = subprocess.run(
         ['docker', 'inspect', '-f',
-         '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}',
+         '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}',
          'simulasi-olah-data'],
         capture_output=True, text=True, timeout=60)
-    return r.stdout.strip()
+    ips = r.stdout.strip().split()
+    return next((x for x in ips if x.startswith('172.17.')),
+                ips[0] if ips else '')
 
 
 def ambil(ip: str, jalur: str) -> tuple[int, str]:

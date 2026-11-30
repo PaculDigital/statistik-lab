@@ -20,11 +20,17 @@ VARIAN = [
 
 
 def ip() -> str:
+    # 30Nov26: kontainer kini di DUA jaringan — pola lama menempel dua IP
+    # jadi satu ("172.17.0.10172.22.0.4") sehingga halaman jadi galat DNS
+    # dan tiap varian menggantung 40 detik (9 × 40 > batas gerbang 150 dtk).
+    # Pisah dengan spasi, lalu ambil IP bridge (172.17.x).
     r = subprocess.run(
         ['docker', 'inspect', '-f',
-         '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}',
+         '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}',
          'simulasi-olah-data'], capture_output=True, text=True, timeout=60)
-    return r.stdout.strip()
+    ips = r.stdout.strip().split()
+    return next((x for x in ips if x.startswith('172.17.')),
+                ips[0] if ips else '')
 
 
 class Tab:
