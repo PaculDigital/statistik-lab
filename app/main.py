@@ -20,7 +20,7 @@ import os
 import json
 from pathlib import Path
 
-from fastapi import FastAPI, Request, UploadFile, File
+from fastapi import FastAPI, Request, UploadFile, File, Form
 from fastapi.responses import (HTMLResponse, JSONResponse,
                                RedirectResponse, Response)
 from fastapi.staticfiles import StaticFiles
@@ -1605,6 +1605,50 @@ async def api_diagnosis_periksa(payload: dict):
             r['sidik_jari'] = None
 
     return JSONResponse(r)
+
+
+# ── PLS-SEM ARTIKEL (X → M → Y) — backend produksi artikel (Boss 30Nov26) ──
+# Satu endpoint untuk ketiga artikel Boss (modelnya sama: X 6 butir →
+# M 6 butir → Y 5 butir, H1-H4, bootstrap 5000). Mesinnya di
+# app/diagnosis.py periksa_pls_artikel() — porting setia skrip Artikel 3.
+# Yang GENERIK hanya nama kolom (blocks); modelnya tetap X → M → Y.
+@app.post('/api/pls/artikel')
+async def api_pls_artikel(berkas: UploadFile = File(...),
+                          blocks: str = Form(...),
+                          seed: str | None = Form(None)):
+    """Hitung PLS-SEM artikel dari berkas CSV + blocks JSON.
+
+    blocks: {"X": ["KD1", ...], "M": ["BO1", ...], "Y": ["IO1", ...]}
+    seed  : opsional, bawaan 20261126 (sama dengan skrip Artikel 3).
+    """
+    from fastapi import HTTPException
+    from app.diagnosis import baca_berkas, periksa_pls_artikel, GagalBaca, MAX_BYTE
+    import json as _json
+
+    isi = await berkas.read()
+    if len(isi) > MAX_BYTE:
+        raise HTTPException(status_code=413, detail=(
+            f'Berkasnya {len(isi)/1_048_576:.1f} MB — melebihi batas '
+            f'{MAX_BYTE/1_048_576:.0f} MB. Coba simpan sebagian data dulu ya.'))
+    try:
+        blok = _json.loads(blocks)
+    except Exception:                                          # noqa: BLE001
+        raise HTTPException(status_code=400, detail=(
+            'Isi blocks tidak bisa dibaca sebagai JSON. Contoh yang benar: '
+            '{"X": ["KD1", "KD2"], "M": ["BO1", "BO2"], '
+            '"Y": ["IO1", "IO2"]}.'))
+    try:
+        benih = int(seed) if seed not in (None, '') else 20261126
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=(
+            'Seed harus angka. Kosongkan saja kalau tidak yakin — '
+            'bawaannya 20261126.'))
+    try:
+        df, _ket = baca_berkas(berkas.filename or 'data.csv', isi)
+        hasil = periksa_pls_artikel(df, blok, seed=benih)
+    except GagalBaca as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return JSONResponse(hasil)
 
 
 @app.get('/api/unduh')
