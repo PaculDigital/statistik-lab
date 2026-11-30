@@ -214,6 +214,53 @@ def _normalisasi_item_per(item_per, kunci, baku=_BUTIR_BAKU):
     return hasil
 
 
+def _x_jalur(item_per):
+    """Daftar X AKTIF + jumlah butirnya untuk model jalur mediasi (30Nov26).
+
+    Klien LAMA kirim {'x': n} -> satu X, kode 'X' (perilaku lama persis).
+    Klien BARU kirim {'x1': n1, 'x2': n2, ...} -> X yang nilainya != 0.
+    0 = tidak dipakai; kosong (None) = default 3; bukan angka = default 3.
+    Satu X saja -> kodenya 'X' (kolom X1..Xn seperti dulu); >1 X -> kode
+    'X1'..'X8' SESUAI NOMORNYA (tidak dinomori ulang: X2=0 lalu X3 aktif
+    -> X3 tetap 'X3', X2 tidak muncul).
+
+    Kembali: (daftar_kode, {kode: jumlah_mentah_atau_None}).
+    Jumlah mentah None diserahkan ke _normalisasi_item_per (jadi baku 3).
+    """
+    mentah = item_per if isinstance(item_per, dict) else {}
+    kunci_baru = [f'x{i}' for i in range(1, 9)]
+    if any(k in mentah for k in kunci_baru):
+        aktif = []
+        for i in range(1, 9):
+            k = f'x{i}'
+            if k not in mentah:
+                continue
+            v = mentah[k]
+            if v is None:
+                aktif.append((f'X{i}', None))
+                continue
+            try:
+                v = int(v)
+            except (TypeError, ValueError):
+                aktif.append((f'X{i}', None))
+                continue
+            if v == 0:
+                continue
+            aktif.append((f'X{i}', v))
+        if not aktif:
+            raise ValueError('X wajib punya pertanyaan '
+                             '(isi 2–15, atau kosongkan untuk default 3).')
+        if len(aktif) == 1 and aktif[0][0] == 'X1':
+            return ['X'], {'X': aktif[0][1]}
+        return [k for k, _ in aktif], dict(aktif)
+    v = mentah.get('x')
+    try:
+        v = int(v) if v is not None else None
+    except (TypeError, ValueError):
+        v = None
+    return ['X'], {'X': v}
+
+
 def _cronbach_alpha(mat) -> float:
     """Alpha Cronbach dari matriks item (baris=responden, kolom=butir)."""
     mat = np.asarray(mat, dtype=float)
@@ -732,6 +779,141 @@ def _simpul_paralel(p, h, nm):
     return jenis, kalimat
 
 
+def _simpul_paralel_banyak_x(p, h, nm):
+    """Simpulan mediasi paralel untuk X lebih dari satu (30Nov26).
+
+    h['tak_langsung'] berurutan per X: [X1 via M1, X1 via M2, X2 via M1,
+    X2 via M2, ...] — nama X-nya sudah diganti label ramah di _hasil_umum.
+    Gaya kalimat mengikuti _simpul_campuran (hitung jalur signifikan).
+    """
+    t = h['tak_langsung']
+    k = len(t) // 2
+    bagian = []
+    n_sig = 0
+    for i in range(k):
+        s1, s2 = t[2 * i], t[2 * i + 1]
+        n_sig += int(bool(s1['signifikan'])) + int(bool(s2['signifikan']))
+        x_nama = s1['nama'].split('→')[0]
+        bagian.append(
+            f"{x_nama}: via {nm['m1']} {s1['b']:.3f} "
+            f"({'signifikan' if s1['signifikan'] else 'tidak signifikan'}); "
+            f"via {nm['m2']} {s2['b']:.3f} "
+            f"({'signifikan' if s2['signifikan'] else 'tidak signifikan'})")
+    jenis = ('tidak ada mediasi' if n_sig == 0
+             else f'mediasi paralel ({n_sig} dari {len(t)} jalur signifikan)')
+    return jenis, '; '.join(bagian) + '.'
+
+
+def _simpul_berjenjang_banyak_x(p, h, nm):
+    """Simpulan mediasi berjenjang untuk X lebih dari satu (30Nov26).
+
+    h['tak_langsung'] berurutan per X: [X1 via M1, X1 via M1→M2, ...].
+    """
+    t = h['tak_langsung']
+    k = len(t) // 2
+    bagian = []
+    n_sig = 0
+    for i in range(k):
+        s1, s2 = t[2 * i], t[2 * i + 1]
+        n_sig += int(bool(s1['signifikan'])) + int(bool(s2['signifikan']))
+        x_nama = s1['nama'].split('→')[0]
+        bagian.append(
+            f"{x_nama}: via {nm['m1']} {s1['b']:.3f} "
+            f"({'signifikan' if s1['signifikan'] else 'tidak signifikan'}); "
+            f"via rantai {nm['m1']}→{nm['m2']} {s2['b']:.3f} "
+            f"({'signifikan' if s2['signifikan'] else 'tidak signifikan'})")
+    jenis = ('tidak ada mediasi' if n_sig == 0
+             else f'mediasi berjenjang ({n_sig} dari {len(t)} jalur '
+                  f'signifikan)')
+    return jenis, '; '.join(bagian) + '.'
+
+
+def _peran_x_banyak(xs):
+    """Peran X untuk spek sintetis: X pertama pakai kunci 'x' (supaya
+    _label menemukan nama['x'] dari klien), X berikut 'x2'..'x8'."""
+    return [('x', xs[0])] + [(f'x{i + 1}', xs[i])
+                             for i in range(1, len(xs))]
+
+
+def _spek_paralel_banyak_x(spec_asli, xs):
+    """Salinan spek mediasi-paralel untuk X lebih dari satu (30Nov26).
+
+    Tiap X memakai koefisien yang SAMA (a1/a2/b1/b2/langsung dari slider),
+    tapi jalurnya sendiri-sendiri: Xi -> M1 -> Y dan Xi -> M2 -> Y.
+    Persamaan OLS-nya memuat SEMUA X sekaligus, jadi koefisien tiap X
+    adalah parsial (X lain dikendalikan) — sama seperti mediasi_banyak_x.
+    """
+    peran_x = _peran_x_banyak(xs)
+    nama_def = dict(spec_asli['nama_def'])
+    for i in range(1, len(xs)):
+        nama_def[f'x{i + 1}'] = xs[i]
+
+    def spek(p):
+        jalur = [{'target': 'M1', 'dari': {k: p['a1'] for k in xs}},
+                 {'target': 'M2', 'dari': {k: p['a2'] for k in xs}},
+                 {'target': 'Y', 'dari': {**{k: p['langsung'] for k in xs},
+                                          'M1': p['b1'], 'M2': p['b2']}}]
+        return jalur, []
+
+    rantai = []
+    for k in xs:
+        rantai.append({'nama': f'{k}→M1→Y', 'jalur': [k, 'M1', 'Y']})
+        rantai.append({'nama': f'{k}→M2→Y', 'jalur': [k, 'M2', 'Y']})
+    diminta = {}
+    for k in xs:
+        diminta[('M1', k)] = 'a1'
+        diminta[('M2', k)] = 'a2'
+        diminta[('Y', k)] = 'langsung'
+    diminta[('Y', 'M1')] = 'b1'
+    diminta[('Y', 'M2')] = 'b2'
+    baru = dict(spec_asli)
+    baru.update({'roles': peran_x + [('m1', 'M1'), ('m2', 'M2'),
+                                     ('y', 'Y')],
+                 'nama_def': nama_def, 'spek': spek,
+                 'persamaan': [{'target': 'M1', 'pred': list(xs)},
+                               {'target': 'M2', 'pred': list(xs)},
+                               {'target': 'Y',
+                                'pred': list(xs) + ['M1', 'M2']}],
+                 'rantai': rantai, 'kondisional': [],
+                 'diminta': diminta,
+                 'simpulan': _simpul_paralel_banyak_x})
+    return baru
+
+
+def _spek_berjenjang_banyak_x(spec_asli, xs):
+    """Spek analisis mediasi berjenjang untuk X lebih dari satu (30Nov26).
+
+    DGP-nya: M1 dari SEMUA X, M2 hanya dari M1, Y dari SEMUA X + M2
+    (sama seperti 1 X, hanya X-nya jamak). Analisis lewat
+    analisis_jalur_umum supaya koefisien tiap X parsial (X lain
+    dikendalikan di tiap persamaan), bukan marginal.
+    """
+    peran_x = _peran_x_banyak(xs)
+    nama_def = dict(spec_asli['nama_def'])
+    for i in range(1, len(xs)):
+        nama_def[f'x{i + 1}'] = xs[i]
+    rantai = []
+    for k in xs:
+        rantai.append({'nama': f'{k}→M1→Y', 'jalur': [k, 'M1', 'Y']})
+        rantai.append({'nama': f'{k}→M1→M2→Y',
+                       'jalur': [k, 'M1', 'M2', 'Y']})
+    diminta = {}
+    for k in xs:
+        diminta[('M1', k)] = 'a1'
+        diminta[('Y', k)] = 'langsung'
+    diminta[('M2', 'M1')] = 'd'
+    diminta[('Y', 'M2')] = 'b2'
+    return {'roles': peran_x + [('m1', 'M1'), ('m2', 'M2'), ('y', 'Y')],
+            'nama_def': nama_def,
+            'persamaan': [{'target': 'M1', 'pred': list(xs)},
+                          {'target': 'M2', 'pred': list(xs) + ['M1']},
+                          {'target': 'Y',
+                           'pred': list(xs) + ['M1', 'M2']}],
+            'rantai': rantai, 'kondisional': [],
+            'diminta': diminta,
+            'simpulan': _simpul_berjenjang_banyak_x}
+
+
 def _simpul_campuran(p, h, nm):
     t = h['tak_langsung']
     sig = [x['signifikan'] for x in t]
@@ -1173,15 +1355,31 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
         t = str(nama.get(kunci, '') or '').strip()
         return t[:40] if t else baku
 
+    # X aktif untuk mediasi (30Nov26): satu X = kode 'X' (perilaku lama);
+    # >1 X = 'X1'..'X8' sesuai nomornya. ip_x = jumlah butir per kode X
+    # (untuk ditambal ke _ip_klien sesudah pemetaan kunci klien).
+    # spek_umum = spek sintetis untuk analisis _hasil_umum (hanya bila
+    # model mediasi lanjutan dipakai dengan X jamak).
+    xs = ['X']
+    ip_x = {}
+    spek_umum = None
+
     if model == 'mediasi':
         a = _batas(params.get('a'), 0.50)
         b = _batas(params.get('b'), 0.40)
         c2 = _batas(params.get('langsung'), 0.10)
-        jalur = sk_mediasi({'X': a}, b, langsung={'X': c2}, m='M')
+        xs, ip_x = _x_jalur(item_per)
+        # Satu 'a' dan satu 'langsung' dari slider berlaku untuk SEMUA X:
+        # tiap X punya jalurnya sendiri (Xi -> M -> Y) dengan koefisien
+        # target yang sama; kalibrasi menjaga tiap-tiapnya.
+        jalur = sk_mediasi({k: a for k in xs}, b,
+                           langsung={k: c2 for k in xs}, m='M')
         interaksi = None
-        konstruk = ['X', 'M', 'Y']
-        kode_x = ['X', 'M']
-        label_x = [_label('x', 'X'), _label('m', 'M')]
+        konstruk = xs + ['M', 'Y']
+        kode_x = xs + ['M']
+        label_x = [(_label('x', k) if k in ('X', 'X1')
+                    else _label(k.lower(), k)) for k in xs] \
+            + [_label('m', 'M')]
         diminta = {'a': a, 'b': b, 'langsung': c2}
         analisis_kind = 'mediasi'
         nama_lb = {'x': _label('x', 'X'), 'm': _label('m', 'M'),
@@ -1202,19 +1400,47 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
     elif model == 'mediasi-berjenjang':
         spec = VARIAN_JALUR[model]
         p = {k: _batas(params.get(k), dflt) for k, dflt, _ in spec['params']}
-        jalur = sk_mediasi_berjenjang('X', p['a1'], p['d'], p['b2'],
-                                      langsung=p['langsung'], m1='M1', m2='M2')
-        interaksi = None
-        konstruk = ['X', 'M1', 'M2', 'Y']
-        kode_x = ['X', 'M1', 'M2']
-        label_x = [_label(kk, k) for kk, k in spec['roles'] if k != 'Y']
-        diminta = p
-        analisis_kind = 'berjenjang'
-        nama_lb = {kk: _label(kk, dv)
-                   for kk, dv in spec['nama_def'].items()}
+        xs, ip_x = _x_jalur(item_per)
+        if len(xs) == 1:
+            jalur = sk_mediasi_berjenjang('X', p['a1'], p['d'], p['b2'],
+                                          langsung=p['langsung'], m1='M1', m2='M2')
+            interaksi = None
+            konstruk = ['X', 'M1', 'M2', 'Y']
+            kode_x = ['X', 'M1', 'M2']
+            label_x = [_label(kk, k) for kk, k in spec['roles'] if k != 'Y']
+            diminta = p
+            analisis_kind = 'berjenjang'
+            nama_lb = {kk: _label(kk, dv)
+                       for kk, dv in spec['nama_def'].items()}
+        else:
+            # X jamak (30Nov26): M1 dari SEMUA X, M2 hanya dari M1, Y dari
+            # SEMUA X + M2. Analisis lewat jalur umum (koefisien parsial)
+            # + render umum di klien (lihat d.banyak_x).
+            jalur = [{'target': 'M1', 'dari': {k: p['a1'] for k in xs}},
+                     {'target': 'M2', 'dari': {'M1': p['d']}},
+                     {'target': 'Y', 'dari': {**{k: p['langsung']
+                                                 for k in xs},
+                                              'M2': p['b2']}}]
+            interaksi = None
+            spek_umum = _spek_berjenjang_banyak_x(spec, xs)
+            konstruk = [k for _kk, k in spek_umum['roles']]
+            kode_x = [k for _kk, k in spek_umum['roles'] if k != 'Y']
+            label_x = [_label(kk, k) for kk, k in spek_umum['roles']
+                       if k != 'Y']
+            diminta = p
+            analisis_kind = 'umum'
+            nama_lb = {kk: _label(kk, dv)
+                       for kk, dv in spek_umum['nama_def'].items()}
     else:  # 8 varian generik
         spec = VARIAN_JALUR[model]
         p = {k: _batas(params.get(k), dflt) for k, dflt, _ in spec['params']}
+        if model == 'mediasi-paralel':
+            # X jamak (30Nov26): spek sintetis — tiap X jalurnya sendiri
+            # (Xi -> M1 -> Y dan Xi -> M2 -> Y). 1 X = spek asli, tak berubah.
+            xs, ip_x = _x_jalur(item_per)
+            if len(xs) > 1:
+                spec = _spek_paralel_banyak_x(spec, xs)
+        spek_umum = spec
         jalur, interaksi = spec['spek'](p)
         # nama konstruk suku interaksi — CARA SAMA seperti spek_pembangun.py
         # (kalibrasi MENYALIN dict ini, jadi setdefault harus di sini supaya
@@ -1240,6 +1466,9 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
     _ip_klien = ({_KUNCI_JALUR.get(str(k).lower(), str(k).upper()): v
                   for k, v in item_per.items()}
                  if isinstance(item_per, dict) else {})
+    # X jamak mediasi (30Nov26): satu X yang datang sebagai 'x1' harus
+    # tetap jadi kode 'X' — tambal hitungannya ke kunci 'X'.
+    _ip_klien.update(ip_x)
     ip_butir = _normalisasi_item_per(_ip_klien, konstruk)
 
     kel = kalibrasi_per_jalur(
@@ -1271,13 +1500,18 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
     df = df.apply(_z)
 
     if analisis_kind == 'mediasi':
-        hasil = _kaitan.mediasi(df, 'X', 'M', 'Y')
+        # X jamak (30Nov26): X pertama = utama, X lain = kovariat yang
+        # dikendalikan (pola ACC Bos 21Sep26, "Semua x masuk"). 1 X =
+        # mediasi() biasa — mediasi_banyak_x mendelegasikan ke sana.
+        hasil = (_kaitan.mediasi(df, 'X', 'M', 'Y') if len(xs) == 1
+                 else _kaitan.mediasi_banyak_x(df, xs, 'M', 'Y'))
     elif analisis_kind == 'moderasi':
         hasil = _kaitan.moderasi(df, 'X', 'Z', 'Y')
     elif analisis_kind == 'berjenjang':
         hasil = _hasil_berjenjang(df, diminta, nama_lb)
     else:
-        hasil = _hasil_umum(model, df, VARIAN_JALUR[model], diminta, nama_lb)
+        hasil = _hasil_umum(model, df, spek_umum or VARIAN_JALUR[model],
+                            diminta, nama_lb)
     if not hasil.get('boleh'):
         raise ValueError(hasil.get('sebab', 'Analisis jalur gagal.'))
 
@@ -1307,6 +1541,7 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
                    'galat_maks': galat_maks,
                    'tercapai': bool(kel.get('tercapai', False)),
                    'mode': mode,
+                   'banyak_x': len(xs) > 1,
                    'kolom': kolom, 'kolom_pls': kolom_pls,
                    'jumlah_item': len(kolom), 'pratinjau': pratinjau,
                    'nama_x': label_x, 'kode_x': kode_x,
