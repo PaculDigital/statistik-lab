@@ -482,6 +482,7 @@
       <p class="samar" style="font-size:13px;margin:6px 0 10px">
         Isi sesuai penelitianmu — nama ini yang muncul di hasil & berkas unduhan.</p>
       <div id="jalur-nama"></div>
+      <div id="jalur-nama-x"></div>
     </div>
 
     <div class="kartu">
@@ -798,7 +799,7 @@ function bangunTabelSatu() {
   for (let i = 1; i <= nX; i++) {
     const kunci = 'X' + i;
     const nama = jalur
-      ? (i === 1 ? ((JALUR_NAMA.x || '').trim() || 'X') : kunci)
+      ? ((JALUR_NAMA[i === 1 ? 'x' : 'x' + i] || '').trim() || (i === 1 ? 'X' : kunci))
       : (NAMA[i - 1] || kunci);
     let nilai = BUTIR[kunci];
     if (nilai === undefined && jalur && i > 1) nilai = 0;
@@ -839,6 +840,8 @@ function bangunTabelSatu() {
       inp.style.borderColor = (!isNaN(v) && (v < 0 || v > 15)) ? '#e74c3c' : 'var(--garis)';
     });
   });
+  // (30Nov26) ikut segarkan input nama X tambahan (X2..X8) — mis. habis Tambah X
+  bangunNamaXJalur();
 }
 
 // Baca satu kotak tabel: null = kosong (default 3), 0–15 = angka, null juga
@@ -1994,6 +1997,37 @@ function segarkanInfoJalur() {
   }
 }
 
+function bangunNamaXJalur() {
+  // Input nama X TAMBAHAN (X2..X8) di mode jalur mediasi (30Nov26):
+  // supaya unduhan memakai nama asli (mis. Kualitas_1..5, bukan X2_1..5).
+  // Kunci internal tetap x1..x8; nama X1/M/Y diurus bangunFormJalur.
+  const wadah = el('jalur-nama-x');
+  if (!wadah) return;
+  if (!jalurMediasiX() || JUMLAH_X < 2) { wadah.innerHTML = ''; return; }
+  // Jangan bangun ulang selagi user mengetik nama X — ketikannya hilang.
+  const aktif = document.activeElement;
+  if (aktif && aktif.classList && aktif.classList.contains('jalur-nama-x-in')) return;
+  let hn = '';
+  for (let i = 2; i <= JUMLAH_X; i++) {
+    const k = 'x' + i;
+    const nama = (JALUR_NAMA[k] || '').trim() || ('X' + i);
+    JALUR_NAMA[k] = nama;
+    hn += `<div class="medan" style="margin-bottom:10px">
+      <label>Nama X${i}<\/label>
+      <input type="text" class="jalur-nama-x-in" data-k="${k}" value="${aman(nama)}"
+             maxlength="40" style="width:100%;padding:7px 9px;font-size:15px;min-height:44px">
+    <\/div>`;
+  }
+  wadah.innerHTML = hn;
+  wadah.querySelectorAll('.jalur-nama-x-in').forEach(inp => {
+    inp.addEventListener('input', () => {
+      JALUR_NAMA[inp.dataset.k] = inp.value.trim() || inp.dataset.k.toUpperCase();
+      // Sync nama di SATU tabel butir saat user ubah nama variabel
+      bangunTabelSatu();
+    });
+  });
+}
+
 function bangunFormJalur(cfg) {
   // --- nama variabel ---
   let hn = '';
@@ -2013,6 +2047,8 @@ function bangunFormJalur(cfg) {
       bangunTabelSatu();
     });
   });
+  // (30Nov26) input nama X tambahan (X2..X8) bila mediasi dinamis
+  bangunNamaXJalur();
 
   // --- slider jalur ---
   let hs = '';
@@ -2134,6 +2170,107 @@ function peringatanTercapai(d) {
   <\/div>`;
 }
 
+function jalurPerX(px, berjenjang) {
+  // Daftar jalur tak langsung per X (paralel/berjenjang) + totalnya.
+  const tl = px.tidak_langsung || {};
+  const daftar = (px.jalur || []).map(j => `
+    <div style="margin:8px 0">
+      <div class="samar">${aman(j.nama)}<\/div>
+      <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap">
+        <div style="font-size:17px"><strong>${fmtB(j.b)}<\/strong><\/div>
+        <div class="samar" style="font-size:12.5px">[${fmtB(j.lo)}, ${fmtB(j.hi)}]<\/div>
+        <div>${j.signifikan
+          ? '<span class="pita pita-hijau">Signifikan<\/span>'
+          : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
+      <\/div>
+      <div class="samar" style="font-size:12px">${aman(j.ket || '')}<\/div>
+    <\/div>`).join('');
+  const total = `<div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin:8px 0">
+    <div class="samar">Total tak langsung<\/div>
+    <div style="font-size:17px"><strong>${fmtB(tl.b)}<\/strong><\/div>
+    <div>${tl.signifikan
+      ? '<span class="pita pita-hijau">Signifikan<\/span>'
+      : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
+  <\/div>`;
+  const catatan = berjenjang
+    ? `<p class="samar" style="font-size:12.5px;margin:8px 0 0">Dua jalur di atas
+      saling tumpang-tindih — dilaporkan berdampingan, bukan dijumlahkan.<\/p>`
+    : '';
+  return daftar + total + catatan;
+}
+
+function kartuPerXMediasi(px, d) {
+  // Satu blok hasil mediasi LENGKAP untuk satu X (30Nov26): a, c′,
+  // tak langsung + bootstrap, jenis + kalimat — sama lengkapnya
+  // seperti yang sekarang hanya didapat X1. β diminta sama untuk
+  // semua X (satu set slider berlaku untuk tiap X).
+  const mnt = d.diminta || {}, nm = d.nama || {};
+  const X = aman(px.nama || px.x || 'X');
+  const Y = aman(nm.y || 'Y');
+  const tl = px.tidak_langsung || {};
+  let baris = '', judul = '', isiTakLangsung = '';
+  if (px.a) {  // Tunggal (rotasi mediasi_banyak_x)
+    const M = aman(nm.m || 'M');
+    judul = `Hasil mediasi — ${X} → ${M} → ${Y}`;
+    const cDiminta = (mnt.langsung || 0) + (mnt.a || 0) * (mnt.b || 0);
+    baris = barisJalur(`c — ${X} → ${Y} (tanpa ${M})`, cDiminta, px.c || {})
+      + barisJalur(`a — ${X} → ${M}`, mnt.a, px.a || {})
+      + barisJalur(`b — ${M} → ${Y} (setelah ${X} masuk)`, mnt.b, px.b || {})
+      + barisJalur(`c′ — ${X} → ${Y} (setelah ${M} masuk)`, mnt.langsung, px.cp || {});
+    isiTakLangsung = `<div style="display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin:10px 0">
+      <div><div class="samar">a × b<\/div>
+        <div class="angka-besar">${fmtB(tl.b)}<\/div><\/div>
+      <div><div class="samar">Selang kepercayaan 95% (bootstrap)<\/div>
+        <div style="font-size:17px"><strong>[${fmtB(tl.lo)}, ${fmtB(tl.hi)}]<\/strong><\/div><\/div>
+      <div>${tl.signifikan
+        ? '<span class="pita pita-hijau">Signifikan<\/span>'
+        : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
+    <\/div>
+    <p class="samar" style="font-size:13px;margin:0 0 4px">${aman(tl.ket || '')} ·
+      dihitung dari ${tl.n_boot || '—'} putaran bootstrap.<\/p>`;
+  } else if (px.d) {  // Berjenjang (persamaan rantai)
+    const M1 = aman(nm.m1 || 'M1'), M2 = aman(nm.m2 || 'M2');
+    judul = `Hasil mediasi berjenjang — ${X} → ${M1} → ${M2} → ${Y}`;
+    const cDiminta = (mnt.langsung || 0)
+      + (mnt.a1 || 0) * (mnt.d || 0) * (mnt.b2 || 0);
+    baris = barisJalur(`c — ${X} → ${Y} (tanpa perantara)`, cDiminta, px.c || {})
+      + barisJalur(`a1 — ${X} → ${M1}`, mnt.a1, px.a1 || {})
+      + barisJalur(`d — ${M1} → ${M2}`, mnt.d, px.d || {})
+      + barisJalur(`b1 — ${M1} → ${Y}`, null, px.b1 || {})
+      + barisJalur(`b2 — ${M2} → ${Y}`, mnt.b2, px.b2 || {})
+      + barisJalur(`c′ — ${X} → ${Y} (setelah rantai masuk)`, mnt.langsung, px.cp || {});
+    isiTakLangsung = jalurPerX(px, true);
+  } else {  // Paralel
+    const M1 = aman(nm.m1 || 'M1'), M2 = aman(nm.m2 || 'M2');
+    judul = `Hasil mediasi paralel — ${X} → ${M1} / ${M2} → ${Y}`;
+    const cDiminta = (mnt.langsung || 0)
+      + (mnt.a1 || 0) * (mnt.b1 || 0) + (mnt.a2 || 0) * (mnt.b2 || 0);
+    baris = barisJalur(`c — ${X} → ${Y} (tanpa perantara)`, cDiminta, px.c || {})
+      + barisJalur(`a1 — ${X} → ${M1}`, mnt.a1, px.a1 || {})
+      + barisJalur(`a2 — ${X} → ${M2}`, mnt.a2, px.a2 || {})
+      + barisJalur(`b1 — ${M1} → ${Y}`, mnt.b1, px.b1 || {})
+      + barisJalur(`b2 — ${M2} → ${Y}`, mnt.b2, px.b2 || {})
+      + barisJalur(`c′ — ${X} → ${Y} (setelah perantara masuk)`, mnt.langsung, px.cp || {});
+    isiTakLangsung = jalurPerX(px, false);
+  }
+  return `<div class="kartu">
+    <span class="eyebrow">${judul}<\/span>
+    <table class="data" style="margin-top:10px">
+      <thead><tr><th>Jalur<\/th><th>β diminta<\/th><th>β terbaca<\/th>
+      <th>t<\/th><th>p<\/th><th>Hasil uji<\/th><\/tr><\/thead>
+      <tbody>${baris}<\/tbody>
+    <\/table>
+    <div style="margin-top:12px">
+      <span class="eyebrow">Pengaruh tak langsung (bootstrap 95%)<\/span>
+      ${isiTakLangsung}
+    <\/div>
+    <div class="catatan" style="margin-top:10px">
+      ${ikonKecil('info', 16)}
+      <div><strong>Simpulan: ${aman(px.jenis || '—')}.<\/strong><br>${aman(px.kalimat || '')}<\/div>
+    <\/div>
+  <\/div>`;
+}
+
 function gambarHasilMediasi(d) {
   const h = d.hasil, mnt = d.diminta, nm = d.nama || {};
   const X = aman(nm.x || 'X'), M = aman(nm.m || 'M'), Y = aman(nm.y || 'Y');
@@ -2195,7 +2332,28 @@ function gambarHasilMediasi(d) {
     <\/div>
     ${blokUnduhJalur(d)}
   <\/div>`;
-  return s;
+  const perX = (h.per_x && h.per_x.length) ? h.per_x : null;
+  if (!perX) return s;
+  // (30Nov26) X jamak: satu blok lengkap per X (a, c′, tak langsung,
+  // jenis, kalimat). Kartu X1 di atas sudah tercakup di blok X1 — yang
+  // tersisa hanya kartu galat + unduhan.
+  return perX.map(px => kartuPerXMediasi(px, d)).join('') + `<div class="kartu">
+    <span class="eyebrow">β terbaca vs β diminta<\/span>
+    <div style="display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;margin:8px 0">
+      <div><div class="samar">Selisih terbesar<\/div>
+        <div class="angka-besar" style="color:${d.galat_maks <= 0.05 ? 'var(--hijau)' : 'var(--amber)'}">
+          ${fmtB(d.galat_maks, 4)}<\/div><\/div>
+      <div><div class="samar">Responden<\/div>
+        <div style="font-size:17px"><strong>${d.n}<\/strong><\/div><\/div>
+    <\/div>
+    ${peringatanTercapai(d)}
+    <div class="catatan">
+      ${ikonKecil('info', 16)}
+      <div>Kolom <strong>β terbaca<\/strong> adalah angka yang nanti muncul di SPSS —
+      inilah yang membuat kamu tahu target sebelum mengolah.<\/div>
+    <\/div>
+    ${blokUnduhJalur(d)}
+  <\/div>`;
 }
 
 function gambarHasilModerasi(d) {
@@ -2279,6 +2437,8 @@ el('jalur-tombol').addEventListener('click', async () => {
     const params = {}, nama = {};
     cfg.paths.forEach(q => { params[q.key] = JALUR_NILAI[q.key]; });
     cfg.names.forEach(q => { nama[q.key] = (JALUR_NAMA[q.key] || '').trim() || q.def; });
+    // (30Nov26) nama X tambahan di mediasi dinamis — kunci tetap x2..x8.
+    if (jalurMediasiX()) for (let i = 2; i <= JUMLAH_X; i++) nama['x' + i] = (JALUR_NAMA['x' + i] || '').trim() || ('X' + i);
     // SATU tabel butir (29Nov26): jumlah pertanyaan X/M/Z/Y dari tabel yang sama
     const paket = paketJalur();
     if (paket.salah) { alert(paket.salah); return; }
@@ -2779,7 +2939,13 @@ function gambarHasilUmum(d) {
       seberapa besar pengaruh tak langsung saat penguatnya rendah / sedang / tinggi.<\/p>
     <\/div>` : '';
 
-  const s = `${kartuPersamaan}
+  // (30Nov26) X jamak: satu blok lengkap per X di ATAS tabel gabungan.
+  const kartuPerX = (h.per_x && h.per_x.length)
+    ? h.per_x.map(px => kartuPerXMediasi(px, d)).join('')
+    : '';
+
+  const s = `${kartuPerX}
+  ${kartuPersamaan}
   ${kotakTakLangsung}
   ${kotakKondisional}
 

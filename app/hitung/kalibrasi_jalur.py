@@ -183,6 +183,23 @@ def _derau_otomatis(jalur: list[dict], sd_derau: float | None) -> float:
     if sd_derau is not None:
         return float(sd_derau)
 
+    # (30Nov26) target dengan 2+ sumber yang KUAT (Σ|β| > 1,0 — mis. dua X
+    # @0,55 ke M1 yang sama): derau 0,6 membuat bobot mentok di clip
+    # sebelum β terbaca mencapai target (terukur berjenjang 2X: galat beku
+    # 0,0457, bobot X→M1 di 0,98). Derau 0,4 memberi ruang tanpa mengubah
+    # target maupun toleransi. Hanya bila saudara <= 2 (di atas itu aturan
+    # pemisah yang lama tetap menang).
+    for j in jalur:
+        if len(j['dari']) >= 2 and \
+                sum(abs(float(v)) for v in j['dari'].values()) > 1.0:
+            dari_anak: dict[str, int] = {}
+            for jj in jalur:
+                for s in jj['dari']:
+                    dari_anak[s] = dari_anak.get(s, 0) + 1
+            if max(dari_anak.values(), default=1) <= 2:
+                return 0.4
+            break
+
     # hitung berapa anak yang lahir dari tiap induk
     dari: dict[str, int] = {}
     for j in jalur:
@@ -262,6 +279,38 @@ def kalibrasi_per_jalur(jalur: list[dict],
     # derau otomatis dari struktur model (lihat _derau_otomatis)
     sd_derau = _derau_otomatis(jalur, sd_derau)
 
+    # Langkah koreksi ADAPTIF per jalur (30Nov26): langkah tetap 0,85
+    # selama galat searah; kalau TANDA galat berbalik antar-putaran
+    # (osilasi — terukur berjenjang 2X: M1→M2 berayun 0,489/0,413 karena
+    # laju setempat d(terbaca)/d(bobot) ≈ 2,3 > 1, jadi koreksi 0,85
+    # melompati target bolak-balik), langkah diparuh (lantai 0,10);
+    # kalau searah lagi, pulih perlahan ke 0,85. Tanpa ini putaran
+    # berayun dan galat tidak pernah <= toleransi.
+    _langkah: dict[tuple, float] = {}
+    _tanda: dict[tuple, float] = {}
+
+    # Batas bobot LATEN 2,0 (30Nov26 — dulu 0,98): bobot di sini adalah
+    # angka SEBELUM koreksi atenuasi (dibagi ρ≈0,85 di bangun_berurutan),
+    # jadi bukan korelasi dan boleh > 1. Batas 0,98 membuat kalibrasi
+    # kelaparan pada konstruk bervarians kecil: terukur berjenjang 2X
+    # seed 2 — M2→Y mentok 0,98 padahal terbaca baru 0,29 (target 0,40;
+    # atenuasi item untuk M2 yang sd-nya kecil mencapai 0,37×), butuh
+    # bobot ≈1,38. Batas 2,0 memberi ruang tanpa mengubah target apa pun;
+    # model yang tadinya lulus tidak pernah menyentuh batas ini.
+    _BATAS_BOBOT = 2.0
+
+    def _geser(kunci, bobot_lama, galat):
+        lg = _langkah.get(kunci, 0.85)
+        t_lama = _tanda.get(kunci, 0.0)
+        if t_lama != 0.0 and galat != 0.0 and (galat > 0) != (t_lama > 0):
+            lg = max(0.10, lg * 0.5)
+        elif t_lama != 0.0 and galat != 0.0 and (galat > 0) == (t_lama > 0):
+            lg = min(0.85, lg * 1.15)
+        _langkah[kunci] = lg
+        _tanda[kunci] = galat
+        return float(np.clip(bobot_lama + lg * galat,
+                             -_BATAS_BOBOT, _BATAS_BOBOT))
+
     riwayat = []
     for putaran in range(1, maks_putaran + 1):
         data, _ = _bangun(jalur_kerja, n_resp, item_per, skala, korelasi_x,
@@ -277,10 +326,10 @@ def kalibrasi_per_jalur(jalur: list[dict],
             galat_maks = max(galat_maks, float(np.max(np.abs(galat))))
             if float(np.max(np.abs(galat))) > toleransi:
                 semua_pas = False
-            # koreksi: geser bobot sebesar galat / laju (laju ~ d(dapat)/d(bobot))
+            # koreksi: geser bobot sebesar galat × langkah adaptif
+            # (laju ~ d(dapat)/d(bobot); lihat _geser di atas).
             for i, s in enumerate(sumber):
-                bobot[t][s] = float(np.clip(bobot[t][s] + 0.85 * galat[i],
-                                            -0.98, 0.98))
+                bobot[t][s] = _geser((t, s), bobot[t][s], float(galat[i]))
         # suku interaksi: ukur & geser juga — CARA MRA (partial),
         # BUKAN regresi sederhana (lihat _ukur_interaksi_mra).
         inter_per_target: dict[str, list[dict]] = {}
@@ -294,8 +343,7 @@ def kalibrasi_per_jalur(jalur: list[dict],
                 galat_maks = max(galat_maks, abs(g))
                 if abs(g) > toleransi:
                     semua_pas = False
-                it["bobot"] = float(np.clip(it["bobot"] + 0.85 * g,
-                                            -0.98, 0.98))
+                it["bobot"] = _geser(('interaksi', s), it["bobot"], g)
         for j in jalur_kerja:
             j["dari"] = dict(bobot[j["target"]])
         riwayat.append({"putaran": putaran, "galat_maks": round(galat_maks, 4)})
