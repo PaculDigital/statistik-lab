@@ -134,7 +134,11 @@
     <div class="medan">
       <label>{{ ikon('users', 14) }} Jumlah responden
         <span class="petunjuk" id="n-samar"></span></label>
-      <input type="number" id="n" min="30" max="2000" value="150" step="1">
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="tb tb-sekunder tb-stepper" id="n-kurang" type="button" aria-label="Kurangi responden">−</button>
+        <input type="number" id="n" min="30" max="2000" value="150" step="1" style="flex:1;min-width:0">
+        <button class="tb tb-sekunder tb-stepper" id="n-tambah" type="button" aria-label="Tambah responden">+</button>
+      </div>
       <input type="range" id="n-slider" min="30" max="2000" value="150">
       <!-- ⚠️ Sama seperti slider X: label ujung jangan menempel di garis.
            🚨 BUG (18Sep26 — Bos melihat "302.000"): dulu ditulis "30" dan
@@ -162,7 +166,7 @@
           <div class="skala-slider">
             <span class="samar">1</span><span aria-hidden="true">·</span><span class="samar">8</span>
           </div>
-          <div class="nilai-slider"><strong id="x-nilai">3</strong> variabel X</div>
+          <div class="nilai-slider"><input type="number" id="x-nilai" min="1" max="8" step="1" value="3" aria-label="Jumlah variabel X"> variabel X</div>
         </div>
         <button class="tb tb-kecil" id="x-tambah" type="button"
                 aria-label="Tambah variabel">+</button>
@@ -700,10 +704,14 @@ function bangunTabel() {
         <span class="samar" style="font-size:13px">X${i + 1}<\/span>
       <\/td>
       <td class="angka" data-label="Koefisien β">
-        <input type="number" class="nilai-beta" data-i="${i}" value="${BETA[i].toFixed(2)}"
-               min="0" max="0.9" step="0.01" inputmode="decimal"
-               aria-label="Koefisien beta ${aman(NAMA[i])}"
-               style="padding:5px 8px;font-size:15px;text-align:center;min-height:44px">
+        <span class="baris-stepper">
+          <button class="tb tb-sekunder tb-stepper beta-step" data-i="${i}" data-arah="-1" type="button" aria-label="Kurangi beta ${aman(NAMA[i])}">−<\/button>
+          <input type="number" class="nilai-beta" data-i="${i}" value="${BETA[i].toFixed(2)}"
+                 min="0" max="0.9" step="0.01" inputmode="decimal"
+                 aria-label="Koefisien beta ${aman(NAMA[i])}"
+                 style="padding:5px 8px;font-size:15px;text-align:center;min-height:44px">
+          <button class="tb tb-sekunder tb-stepper beta-step" data-i="${i}" data-arah="1" type="button" aria-label="Tambah beta ${aman(NAMA[i])}">+<\/button>
+        <\/span>
       <\/td>
       <td id="perkiraan-${i}" data-label="Perkiraan hasil"><\/td>
     <\/tr>`;
@@ -719,6 +727,30 @@ function bangunTabel() {
   document.querySelectorAll('.nilai-beta').forEach(inp => {
     inp.addEventListener('input', () => {
       BETA[parseInt(inp.dataset.i, 10)] = parseFloat(inp.value) || 0;
+      segarkan();
+    });
+    // (30Nov26) nilai di luar 0-0,9 dijepit saat selesai mengetik.
+    inp.addEventListener('change', () => {
+      const i = parseInt(inp.dataset.i, 10);
+      let v = parseFloat(inp.value);
+      if (!isFinite(v)) v = BETA[i];
+      v = Math.max(0, Math.min(0.9, v));
+      v = Math.round(v * 100) / 100;
+      BETA[i] = v;
+      inp.value = v.toFixed(2);
+      segarkan();
+    });
+  });
+  // (30Nov26) tombol −/+ β klasik: satu ketuk = 0,05, lewat jalur yang sama.
+  document.querySelectorAll('.beta-step').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = parseInt(btn.dataset.i, 10);
+      const arah = parseInt(btn.dataset.arah, 10);
+      let v = Math.round((BETA[i] + arah * 0.05) * 100) / 100;
+      v = Math.max(0, Math.min(0.9, v));
+      BETA[i] = v;
+      const inp = document.querySelector(`.nilai-beta[data-i="${i}"]`);
+      if (inp) inp.value = v.toFixed(2);
       segarkan();
     });
   });
@@ -848,6 +880,10 @@ function bangunTabelSatu() {
     inp.addEventListener('input', () => {
       const v = parseInt(inp.value, 10);
       inp.style.borderColor = (!isNaN(v) && (v < 0 || v > 15)) ? '#e74c3c' : 'var(--garis)';
+      // (30Nov26) bangun ulang slider selagi mengetik, bukan saat blur:
+      // blur -> change jalan di tengah ketukan tombol di bawah, dan
+      // bangun ulang menggeser tombol itu sehingga ketukan hilang.
+      segarkanSliderX(inp);
     });
   });
   // (30Nov26) ikut segarkan input nama X tambahan (X2..X8) — mis. habis Tambah X
@@ -1281,7 +1317,7 @@ function setJumlahX(baru, paksaWajar) {
   const lama = JUMLAH_X;
   JUMLAH_X = Math.max(1, Math.min(8, baru));
   el('x-slider').value = JUMLAH_X;
-  el('x-nilai').textContent = JUMLAH_X;
+  el('x-nilai').value = JUMLAH_X;
   // 🚨 JANGAN mengunci jenis analisis dari jumlah X (bug yang ditutup
   // 18Sep26). Jumlah X cuma bilang BERAPA prediktor; cara mengujinya
   // ditentukan pilihan user di blok "Bagaimana X diuji ke Y?".
@@ -1322,6 +1358,12 @@ function setJumlahX(baru, paksaWajar) {
 el('x-slider').addEventListener('input', e => setJumlahX(parseInt(e.target.value, 10)));
 el('x-kurang').addEventListener('click', () => setJumlahX(JUMLAH_X - 1));
 el('x-tambah').addEventListener('click', () => setJumlahX(JUMLAH_X + 1));
+// (30Nov26) kotak angka jumlah X: bisa diketik langsung, dijepit 1-8.
+el('x-nilai').addEventListener('change', () => {
+  const v = parseInt(el('x-nilai').value, 10);
+  if (isNaN(v)) { el('x-nilai').value = JUMLAH_X; return; }
+  setJumlahX(v);
+});
 // Tombol "Tambah X" di SATU tabel butir (29Nov26): menambah X lewat
 // setJumlahX yang sama — slider, tabel β, dan tabel butir ikut sinkron.
 // Di mode jalur mediasi (30Nov26) tombol ini JUGA jalan — setJumlahX
@@ -1387,6 +1429,18 @@ el('n').addEventListener('change', e => {
   segarkanChipPrediksi();
   segarkanInfoJalur();
 });
+// (30Nov26) tombol −/+ responden: satu ketuk = 10, lewat jalur yang sama
+// dengan kotak angka dan slider (segarkan + chip + info ikut berubah).
+function ubahN(delta) {
+  const v = Math.max(30, Math.min(2000, nSah() + delta));
+  el('n').value = v;
+  el('n-slider').value = v;
+  segarkan();
+  segarkanChipPrediksi();
+  segarkanInfoJalur();
+}
+el('n-kurang').addEventListener('click', () => ubahN(-10));
+el('n-tambah').addEventListener('click', () => ubahN(10));
 el('n').dispatchEvent(new Event('input'));
 
 el('skala').addEventListener('change', segarkan);
@@ -2605,11 +2659,16 @@ function xAktifJalur() {
   return aktif.length ? aktif : [1];
 }
 
+let _setAktifSliderTerakhir = null; // kunci "1,2,3" set X aktif saat slider terakhir dibangun
 function segarkanSliderX(inp) {
   // Butir satu baris X berubah: X bisa aktif/nonaktif -> slider jalur
   // mediasi dibangun ulang (hanya X aktif yang punya slider + nomor H).
+  // (30Nov26) JANGAN bangun ulang kalau set X aktif tidak berubah
+  // (mis. 3 -> 6): bangun ulang di tengah ketukan (blur -> change)
+  // membuat ketukan ke tombol "Buatkan data" hilang di HP.
   if (inp && /^X\d+$/.test(inp.dataset.var || '') && JALUR_AKTIF && jalurMediasiX()) {
-    bangunSliderJalur();
+    const set = xAktifJalur().join(',');
+    if (set !== _setAktifSliderTerakhir) bangunSliderJalur();
   }
 }
 
@@ -2661,6 +2720,28 @@ function spesifikasiSliderJalur() {
   });
 }
 
+function setNilaiJalur(kunci, nilai) {
+  // (30Nov26, UI mobile) SATU jalur update untuk slider, tombol −/+,
+  // dan kotak angka: jepit ke [-1, 1], bulatkan ke langkah 0,05, tulis
+  // ke JALUR_NILAI + slider + kotak angka, lalu segarkan chip dan info.
+  // Tidak menyentuh payload: nilai yang dikirim tetap sama seperti geser.
+  let v = parseFloat(nilai);
+  if (!isFinite(v)) v = 0;
+  v = Math.max(-1, Math.min(1, v));
+  v = Math.round(v / 0.05) * 0.05;
+  v = Math.round(v * 100) / 100;
+  JALUR_NILAI[kunci] = v;
+  const wadah = el('jalur-slider');
+  if (wadah) {
+    const sld = wadah.querySelector(`input[data-jalur="${kunci}"]`);
+    if (sld) sld.value = fmtB(v, 2);
+    const inp = wadah.querySelector(`.jalur-nilai[data-untuk="${kunci}"]`);
+    if (inp) inp.value = fmtB(v, 2);
+  }
+  segarkanChipPrediksi();
+  segarkanInfoJalur();
+}
+
 function bangunSliderJalur() {
   // Bangun (ulang) slider jalur. Nilai yang sudah disetel TIDAK ditimpa;
   // X baru mewarisi nilai X1 (lihat spesifikasiSliderJalur).
@@ -2698,11 +2779,13 @@ function bangunSliderJalur() {
         const chip = `<span class="pita ${s.jenis === 'langsung' ? 'pita-hijau' : 'pita-amber'}">H${s.h} · ${s.jenis === 'langsung' ? 'Langsung' : 'Tidak langsung'}<\/span>`;
         hs += `<div class="medan" style="margin-bottom:12px">
           <label>${chip} <strong>${aman(s.judul)}<\/strong> <span class="petunjuk">${aman(s.sub)}<\/span><\/label>
-          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="tb tb-sekunder tb-stepper" data-stepper="-1" data-untuk="${s.key}" type="button" aria-label="Kurangi H${s.h} ${aman(s.judul)}">−<\/button>
             <input type="range" min="-1" max="1" step="0.05" value="${fmtB(JALUR_NILAI[s.key], 2)}"
-                   data-jalur="${s.key}" style="flex:1" aria-label="H${s.h} ${aman(s.judul)}">
-            <strong class="jalur-nilai" data-untuk="${s.key}"
-                    style="min-width:56px;text-align:right;font-size:16px">${fmtB(JALUR_NILAI[s.key], 2)}<\/strong>
+                   data-jalur="${s.key}" style="flex:1;min-width:110px" aria-label="H${s.h} ${aman(s.judul)}">
+            <button class="tb tb-sekunder tb-stepper" data-stepper="1" data-untuk="${s.key}" type="button" aria-label="Tambah H${s.h} ${aman(s.judul)}">+<\/button>
+            <input type="number" class="jalur-nilai" data-untuk="${s.key}" min="-1" max="1" step="0.05"
+                   value="${fmtB(JALUR_NILAI[s.key], 2)}" aria-label="Nilai H${s.h} ${aman(s.judul)}">
             ${chipPrediksi(JALUR_NILAI[s.key], nSah(), s.key)}
           <\/div>
         <\/div>`;
@@ -2713,11 +2796,13 @@ function bangunSliderJalur() {
       JALUR_NILAI[q.key] = q.def;
       hs += `<div class="medan" style="margin-bottom:12px">
         <label>${aman(q.judul)} <span class="petunjuk">${aman(q.sub)}<\/span><\/label>
-        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button class="tb tb-sekunder tb-stepper" data-stepper="-1" data-untuk="${q.key}" type="button" aria-label="Kurangi ${aman(q.judul)}">−<\/button>
           <input type="range" min="-1" max="1" step="0.05" value="${q.def}"
-                 data-jalur="${q.key}" style="flex:1" aria-label="${aman(q.judul)}">
-          <strong class="jalur-nilai" data-untuk="${q.key}"
-                  style="min-width:56px;text-align:right;font-size:16px">${fmtB(q.def, 2)}<\/strong>
+                 data-jalur="${q.key}" style="flex:1;min-width:110px" aria-label="${aman(q.judul)}">
+          <button class="tb tb-sekunder tb-stepper" data-stepper="1" data-untuk="${q.key}" type="button" aria-label="Tambah ${aman(q.judul)}">+<\/button>
+          <input type="number" class="jalur-nilai" data-untuk="${q.key}" min="-1" max="1" step="0.05"
+                 value="${fmtB(q.def, 2)}" aria-label="Nilai ${aman(q.judul)}">
           ${chipPrediksi(q.def, nSah(), q.key)}
         <\/div>
       <\/div>`;
@@ -2726,14 +2811,25 @@ function bangunSliderJalur() {
   wadah.innerHTML = hs;
   wadah.querySelectorAll('[data-jalur]').forEach(sld => {
     sld.addEventListener('input', () => {
-      const k = sld.dataset.jalur;
-      JALUR_NILAI[k] = parseFloat(sld.value) || 0;
-      const lab = wadah.querySelector(`.jalur-nilai[data-untuk="${k}"]`);
-      if (lab) lab.textContent = fmtB(JALUR_NILAI[k], 2);
-      segarkanChipPrediksi();
-      segarkanInfoJalur();
+      setNilaiJalur(sld.dataset.jalur, parseFloat(sld.value) || 0);
     });
   });
+  wadah.querySelectorAll('[data-stepper]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.untuk;
+      setNilaiJalur(k, _nilaiJalur(k, 0) + parseInt(btn.dataset.stepper, 10) * 0.05);
+    });
+  });
+  wadah.querySelectorAll('.jalur-nilai').forEach(inp => {
+    inp.addEventListener('change', () => {
+      const k = inp.dataset.untuk;
+      const v = parseFloat(inp.value);
+      if (!isFinite(v)) { inp.value = fmtB(_nilaiJalur(k, 0), 2); return; }
+      setNilaiJalur(k, v);
+      inp.value = fmtB(_nilaiJalur(k, 0), 2);
+    });
+  });
+  _setAktifSliderTerakhir = xAktifJalur().join(',');
   segarkanInfoJalur();
 }
 
@@ -3083,7 +3179,7 @@ function terapkanFaktor(f) {
       const sld = wadah.querySelector(`input[data-jalur="${kunciSlider}"]`);
       if (sld) sld.value = fmtB(baru, 2);
       const lab = wadah.querySelector(`.jalur-nilai[data-untuk="${kunciSlider}"]`);
-      if (lab) lab.textContent = fmtB(baru, 2);
+      if (lab) lab.value = fmtB(baru, 2);
     }
   });
   segarkanChipPrediksi();
