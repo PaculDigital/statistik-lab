@@ -1334,14 +1334,18 @@ def _per_x_umum(model, h, spec, p, kode_nama, df):
     Diambil dari persamaan gabungan (koefisien parsial — X lain sudah
     dikendalikan di tiap persamaan) + tak_langsung per rantai (bootstrap),
     BUKAN dari mediasi satu-per-satu (yang akan memberi c' yang salah:
-    c' harus dari persamaan Y ~ SEMUA X + mediator). PENGECUALIAN
-    berjenjang: d/b2/cp diambil dari PERSAMAAN RANTAI (M2~M1 saja,
-    Y~X+M2 saja) — persamaan penuh (M2~X+M1, Y~X+M1+M2) terbukti bias
-    di n=150 karena galat ukur butir pada prediktor berkorelasi
-    (d terukur 0,15-0,36 lawan target 0,45; seed 42 "tidak ada
-    mediasi" padahal tercapai=True). Yang dikalibrasi = yang
-    ditampilkan. Jalur via M1 saja (b1) tetap diagnostik persamaan
-    penuh, seperti mediasi_berjenjang 1X.
+    c' harus dari persamaan Y ~ SEMUA X + mediator). Berjenjang PUN
+    memakai persamaan penuh (M2 ~ SEMUA X + M1; Y ~ SEMUA X + M1 + M2)
+    — angka kartu per-X SAMA dengan tabel gabungan di halaman yang sama.
+    Dulu (40dcc81) berjenjang memakai persamaan rantai (M2~M1 saja,
+    Y~X+M2 saja) karena persamaan penuh terbukti bias di n=150; itu
+    membuat lencana "tercapai" mengukur rantai sementara angka SPSS-nya
+    meleset (d rantai 0,467 lawan SPSS 0,359; c' rantai 0,092 lawan
+    SPSS -0,002) — dua angka untuk jalur yang sama di satu halaman.
+    Sejak perbaikan ini kalibrasi menargetkan persamaan penuh (bobot
+    struktural dikompensasi naik sampai batas 2,0), jadi yang
+    dikalibrasi = yang ditampilkan. Jalur via M1 saja (b1) dari
+    persamaan penuh yang sama, seperti mediasi_berjenjang 1X.
     """
     xs = list(spec.get('xs') or [])
     if len(xs) < 2:
@@ -1429,8 +1433,11 @@ def _per_x_umum(model, h, spec, p, kode_nama, df):
                                         'signifikan': bool(s1 or s2),
                                         'ket': 'jumlah dua jalur via perantara'},
                      'jenis': jenis, 'kalimat': kalimat}
-        else:  # mediasi-berjenjang — persamaan RANTAI (lihat docstring)
-            # Matriks skor terbakukan (sekali, untuk titik + bootstrap).
+        else:  # mediasi-berjenjang — PERSAMAAN PENUH (lihat docstring):
+            # a1/d/b1/b2/cp dibaca dari persamaan gabungan (h['persamaan'])
+            # — angka yang SAMA dengan tabel gabungan di halaman yang sama
+            # (M2 ~ SEMUA X + M1; Y ~ SEMUA X + M1 + M2, cara SPSS).
+            # Matriks skor terbakukan (sekali, untuk bootstrap).
             dd = df[xs + ['M1', 'M2', 'Y']].dropna()
             arr = {c: dd[c].to_numpy(float) for c in dd.columns}
             n_bar = len(dd)
@@ -1438,37 +1445,21 @@ def _per_x_umum(model, h, spec, p, kode_nama, df):
             a1 = dict(_koef('M1', xi))
             a1['ket'] = f"pengaruh {nm_x[xi]} → {nm_m1} (a1)"
             a1['diminta'] = _diminta('M1', xi)
-            # d: M2 ~ M1 SAJA (persamaan rantai; M2 di persamaan penuh
-            # ikut dikendalikan X sehingga terukur jauh di bawah target).
-            r_d = _reg_lokal(arr['M2'], arr['M1'][:, None])
-            d = {'b': float(r_d['b'][0]), 't': float(r_d['t'][0]),
-                 'p': float(r_d['p'][0]),
-                 'ket': f"pengaruh {nm_m1} → {nm_m2} (d)",
-                 'diminta': _diminta('M2', 'M1')}
-            # b2 + cp: Y ~ X + M2 (persamaan rantai; tanpa M1 — M1 tidak
-            # punya jalur langsung ke Y di model ini).
-            r_y = _reg_lokal(arr['Y'], np.column_stack(
-                kolom_x + [arr['M2']]))
-            cp = {'b': float(r_y['b'][0]), 't': float(r_y['t'][0]),
-                  'p': float(r_y['p'][0]),
-                  'ket': (f"pengaruh {nm_x[xi]} → {nm_y} "
-                          f"SETELAH perantara masuk (c')"),
-                  'diminta': _diminta('Y', xi)}
-            b2 = {'b': float(r_y['b'][-1]), 't': float(r_y['t'][-1]),
-                  'p': float(r_y['p'][-1]),
-                  'ket': f"pengaruh {nm_m2} → {nm_y} (b2)",
-                  'diminta': _diminta('Y', 'M2')}
-            # b1: diagnostik persamaan PENUH (Y ~ X + M1 + M2), seperti
-            # mediasi_berjenjang 1X — untuk jalur via M1 saja.
-            r_f = _reg_lokal(arr['Y'], np.column_stack(
-                kolom_x + [arr['M1'], arr['M2']]))
-            i_m1 = 1 + len(lain)
-            b1 = {'b': float(r_f['b'][i_m1]), 't': float(r_f['t'][i_m1]),
-                  'p': float(r_f['p'][i_m1]),
-                  'ket': f"pengaruh {nm_m1} → {nm_y} (b1)"}
+            d = dict(_koef('M2', 'M1'))
+            d['ket'] = f"pengaruh {nm_m1} → {nm_m2} (d)"
+            d['diminta'] = _diminta('M2', 'M1')
+            cp = dict(_koef('Y', xi))
+            cp['ket'] = (f"pengaruh {nm_x[xi]} → {nm_y} "
+                         f"SETELAH perantara masuk (c')")
+            cp['diminta'] = _diminta('Y', xi)
+            b2 = dict(_koef('Y', 'M2'))
+            b2['ket'] = f"pengaruh {nm_m2} → {nm_y} (b2)"
+            b2['diminta'] = _diminta('Y', 'M2')
+            b1 = dict(_koef('Y', 'M1'))
+            b1['ket'] = f"pengaruh {nm_m1} → {nm_y} (b1)"
             # Bootstrap GABUNGAN (satu resampling untuk kedua jalur):
-            # tiap putaran hitung ulang a1 (M1~X), d (M2~M1), b2/cp
-            # (Y~X+M2), b1 (Y~X+M1+M2); j1 = a1×b1, j2 = a1×d×b2.
+            # tiap putaran hitung ulang a1 (M1~X), d (M2~X+M1), b2/cp/b1
+            # (Y~X+M1+M2); j1 = a1×b1, j2 = a1×d×b2.
             # Konstanta bootstrap sama dengan kaitan (500 putaran, seed 7).
             from app.hitung.kaitan import N_BOOTSTRAP, SEED_BOOTSTRAP
             rng = np.random.default_rng(SEED_BOOTSTRAP)
@@ -1477,13 +1468,14 @@ def _per_x_umum(model, h, spec, p, kode_nama, df):
             j1s = np.empty(n_boot)
             j2s = np.empty(n_boot)
             x_m1 = np.column_stack(kolom_x)
-            x_y2 = np.column_stack(kolom_x + [arr['M2']])
+            x_m2f = np.column_stack(kolom_x + [arr['M1']])
             x_yf = np.column_stack(kolom_x + [arr['M1'], arr['M2']])
+            i_m1 = 1 + len(lain)
             for i in range(n_boot):
                 idx = rng.choice(dasar, n_bar, replace=True)
                 a1b = _ols_b(arr['M1'][idx], x_m1[idx])[0]
-                db = _ols_b(arr['M2'][idx], arr['M1'][idx][:, None])[0]
-                b2b = _ols_b(arr['Y'][idx], x_y2[idx])[-1]
+                db = _ols_b(arr['M2'][idx], x_m2f[idx])[i_m1]
+                b2b = _ols_b(arr['Y'][idx], x_yf[idx])[-1]
                 b1b = _ols_b(arr['Y'][idx], x_yf[idx])[i_m1]
                 j1s[i] = a1b * b1b
                 j2s[i] = a1b * db * b2b
@@ -1633,6 +1625,10 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
     xs = ['X']
     ip_x = {}
     spek_umum = None
+    # ukur_penuh = prediktor tambahan saat kalibrasi MENGUKUR (bukan saat
+    # mengoreksi) — hanya berjenjang yang memakainya (lihat cabangnya):
+    # persamaan SPSS-nya lebih lebar dari spek strukturalnya.
+    ukur_penuh = None
 
     if model == 'mediasi':
         a = _batas(params.get('a'), 0.50)
@@ -1682,6 +1678,11 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
             analisis_kind = 'berjenjang'
             nama_lb = {kk: _label(kk, dv)
                        for kk, dv in spec['nama_def'].items()}
+            # (30Nov26) kalibrasi menargetkan PERSAMAAN PENUH (cara SPSS),
+            # bukan rantai: M2 ~ X + M1 dan Y ~ X + M1 + M2. Galat ukur
+            # butir melemahkan koefisien penuh; bobot struktural
+            # dikompensasi naik (batas 2,0), target & toleransi tetap.
+            ukur_penuh = {'M2': ['X', 'M1'], 'Y': ['X', 'M1', 'M2']}
         else:
             # X jamak (30Nov26): M1 dari SEMUA X, M2 hanya dari M1, Y dari
             # SEMUA X + M2. Analisis lewat jalur umum (koefisien parsial)
@@ -1701,6 +1702,10 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
             analisis_kind = 'umum'
             nama_lb = {kk: _label(kk, dv)
                        for kk, dv in spek_umum['nama_def'].items()}
+            # (30Nov26) sama seperti 1X: kalibrasi menargetkan persamaan
+            # penuh M2 ~ SEMUA X + M1 dan Y ~ SEMUA X + M1 + M2.
+            ukur_penuh = {'M2': list(xs) + ['M1'],
+                          'Y': list(xs) + ['M1', 'M2']}
     else:  # 8 varian generik
         spec = VARIAN_JALUR[model]
         p = {k: _batas(params.get(k), dflt) for k, dflt, _ in spec['params']}
@@ -1745,7 +1750,7 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
         jalur, n_resp=n, item_per=ip_butir, skala=skala,
         alpha_rentang=(alpha, alpha), toleransi=tol,
         maks_putaran=putaran, seed=seed_pakai,
-        interaksi=interaksi)
+        interaksi=interaksi, ukur_penuh=ukur_penuh)
     data = kel['data']
 
     # skor konstruk via _skor_item() = rata-rata item VALID (-1 = sel

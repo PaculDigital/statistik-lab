@@ -225,7 +225,8 @@ def kalibrasi_per_jalur(jalur: list[dict],
                         maks_putaran: int = 40,
                         lapor: bool = False,
                         seed: int = 42,
-                        interaksi: list[dict] | None = None) -> dict:
+                        interaksi: list[dict] | None = None,
+                        ukur_penuh: dict[str, list[str]] | None = None) -> dict:
     """Kalibrasi bobot tiap jalur sampai koefisien terukurnya = yang diminta.
 
     Parameter
@@ -235,6 +236,23 @@ def kalibrasi_per_jalur(jalur: list[dict],
          {"target": "Y", "x": "X1", "z": "Z2", "bobot": 0.10}]
         Suku interaksi IKUT dikalibrasi: ia masuk ke target yang sama dengan
         sumber biasa (ukuran = regresi target ~ sumber biasa + suku interaksi).
+    ukur_penuh : prediktor TAMBAHAN saat MENGUKUR satu target (bukan saat
+        mengoreksi) — mis. {'M2': ['X', 'M1'], 'Y': ['X', 'M1', 'M2']}.
+        Dipakai bila persamaan yang DITAMPILKAN ke user (cara SPSS: tiap
+        target diregresi pada SEMUA pendahulunya) lebih lebar dari spek
+        strukturalnya — contoh mediasi berjenjang: M2 hanya lahir dari M1
+        dan Y hanya dari X + M2, tapi SPSS membaca M2 ~ X + M1 dan
+        Y ~ X + M1 + M2. Tanpa ini kalibrasi mengklaim "tercapai" pada
+        persamaan rantai sementara angka SPSS-nya meleset jauh (terukur
+        30Nov26, Berjenjang 2X: d rantai 0,467 lawan SPSS 0,359;
+        c' rantai 0,092 lawan SPSS -0,002). Galat ukur butir Likert
+        melemahkan (atenuasi) koefisien persamaan penuh; kalibrasi
+        mengompensasi dengan menaikkan bobot struktural (batas 2,0),
+        BUKAN dengan mengubah target atau toleransi. Hanya bobot yang
+        ada di spek yang dikoreksi; koefisien prediktor tambahan
+        (bocoran antar-prediktor berkorelasi) diukur tapi tidak
+        dikoreksi dan tidak masuk galat. Bila None: ukur = spek
+        (perilaku lama, semua model lain yang speknya sudah penuh).
 
     Return
     ------
@@ -311,6 +329,13 @@ def kalibrasi_per_jalur(jalur: list[dict],
         return float(np.clip(bobot_lama + lg * galat,
                              -_BATAS_BOBOT, _BATAS_BOBOT))
 
+    # Prediktor yang dipakai saat MENGUKUR target t (lihat ukur_penuh):
+    # spek struktural + prediktor tambahan (persamaan penuh, cara SPSS).
+    # Galat & koreksi HANYA untuk bobot yang ada di spek.
+    def _sumber_ukur(t, sumber):
+        penuh = (ukur_penuh or {}).get(t) or []
+        return list(dict.fromkeys(list(sumber) + list(penuh)))
+
     riwayat = []
     for putaran in range(1, maks_putaran + 1):
         data, _ = _bangun(jalur_kerja, n_resp, item_per, skala, korelasi_x,
@@ -320,8 +345,10 @@ def kalibrasi_per_jalur(jalur: list[dict],
         semua_pas = True
         for t in urutan:
             sumber = list(bobot[t].keys())
+            ukur = _sumber_ukur(t, sumber)
             minta = np.array([target_minta[t][s] for s in sumber])
-            dapat = ukur_jalur(data, t, sumber)
+            dapat_semua = ukur_jalur(data, t, ukur)
+            dapat = np.array([dapat_semua[ukur.index(s)] for s in sumber])
             galat = minta - dapat
             galat_maks = max(galat_maks, float(np.max(np.abs(galat))))
             if float(np.max(np.abs(galat))) > toleransi:
@@ -360,8 +387,10 @@ def kalibrasi_per_jalur(jalur: list[dict],
     hasil, galat_akhir = {}, {}
     for t in urutan:
         sumber = list(bobot[t].keys())
+        ukur = _sumber_ukur(t, sumber)
         minta = np.array([target_minta[t][s] for s in sumber])
-        dapat = ukur_jalur(data, t, sumber)
+        dapat_semua = ukur_jalur(data, t, ukur)
+        dapat = np.array([dapat_semua[ukur.index(s)] for s in sumber])
         for i, s in enumerate(sumber):
             hasil[f"{s}->{t}"] = round(float(dapat[i]), 4)
             galat_akhir[f"{s}->{t}"] = round(float(dapat[i] - minta[i]), 4)
