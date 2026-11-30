@@ -44,7 +44,11 @@ echo "▶ 4/5  Jalankan kontainer"
 ENV_AI=()
 if [ -f "${DIR}/.env" ]; then
   for VAR in ROUTER9_API_KEY ROUTER9_BASE ROUTER9_MODEL; do
-    NILAI=$(grep -E "^${VAR}=" "${DIR}/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")
+    # || true WAJIB: bila variabel tidak ada di .env, grep gagal (exit 1)
+    # dan set -e + pipefail MEMBUNUH skrip tepat di sini — terbukti 30 Nov
+    # deploy ke-8 mati sesudah "ROUTER9_API_KEY disuntik" karena BASE/MODEL
+    # tidak ada di .env. Nilai kosong sudah ditangani [ -n ... ] di bawah.
+    NILAI=$(grep -E "^${VAR}=" "${DIR}/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'" || true)
     if [ -n "${NILAI}" ]; then
       ENV_AI+=(-e "${VAR}=${NILAI}")
       echo "   ✓ ${VAR} disuntik dari .env"
