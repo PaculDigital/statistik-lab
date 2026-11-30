@@ -1727,7 +1727,7 @@ function tampilkanHasil(d) {
 
     <div class="renggang" style="overflow-x:auto">
       <div class="samar" style="margin-bottom:7px">Pratinjau 6 baris pertama:<\/div>
-      <table class="data" style="font-size:12.5px">
+      <table class="data data-lebar" style="font-size:12.5px">
         <thead><tr>${d.kolom.map(c => `<th>${aman(c)}<\/th>`).join('')}<\/tr><\/thead>
         <tbody>${d.pratinjau.map(r => '<tr>' + r.map(v => `<td class="angka">${aman(v)}<\/td>`).join('') + '<\/tr>').join('')}<\/tbody>
       <\/table>
@@ -2938,7 +2938,7 @@ function blokUnduhJalur(d) {
     <\/div>
     <div class="renggang" style="overflow-x:auto">
       <div class="samar" style="margin-bottom:7px">Pratinjau 6 baris pertama:<\/div>
-      <table class="data" style="font-size:12.5px">
+      <table class="data data-lebar" style="font-size:12.5px">
         <thead><tr>${d.kolom.map(c => `<th>${aman(c)}<\/th>`).join('')}<\/tr><\/thead>
         <tbody>${d.pratinjau.map(r => '<tr>' + r.map(v => `<td class="angka">${aman(v)}<\/td>`).join('') + '<\/tr>').join('')}<\/tbody>
       <\/table>

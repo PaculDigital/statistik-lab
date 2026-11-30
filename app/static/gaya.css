@@ -510,7 +510,12 @@ footer.kaki {
 /* Grid 2 kolom (setelan|hasil) menumpuk jadi 1 kolom */
 @media (max-width: 900px) {
   div[style*="grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)"] {
-    grid-template-columns: 1fr !important;
+    /* ⚠️ WAJIB minmax(0,1fr), BUKAN 1fr: 1fr = minmax(auto,1fr), minimumnya
+       mengikuti isi, jadi tabel pratinjau yang lebar mendorong kolom dan
+       seluruh halaman meluber ke samping (30Nov26, diukur: kartu 588px,
+       body 610px di HP 390px). Dengan minmax(0,1fr) kolom tetap 346px
+       dan tabel bergeser di dalam wadahnya sendiri. */
+    grid-template-columns: minmax(0, 1fr) !important;
   }
   .kamus-kisi { grid-template-columns: 1fr !important; }
 }
@@ -643,6 +648,28 @@ footer.kaki {
   }
   table.data td:first-child::before { content: none; }
   table.data input.nilai-beta { width: 84px; text-align: center; }
+
+  /* ── 5b. Tabel pratinjau tetap tabel, digeser ke samping ───────────── */
+  /* Pratinjau data tidak punya data-label, jadi tidak cocok jadi kartu:
+     tetap tampil sebagai tabel dan digeser di dalam wadahnya. */
+  table.data-lebar { display: table; width: max-content; min-width: 100%; }
+  table.data-lebar thead { display: table-header-group; }
+  table.data-lebar tbody { display: table-row-group; }
+  table.data-lebar tr {
+    display: table-row; border: 0; border-radius: 0;
+    padding: 0; margin-bottom: 0; background: transparent;
+  }
+  table.data-lebar th { display: table-cell; }
+  table.data-lebar td {
+    display: table-cell; border: 0;
+    border-bottom: 1px solid var(--garis);
+    padding: 8px 10px; font-size: inherit;
+  }
+  table.data-lebar td::before { content: none; }
+  table.data-lebar td:first-child {
+    font-size: inherit; font-weight: inherit;
+    padding-bottom: 8px; margin-bottom: 0;
+  }
 
   /* ── 6. Pilihan kartu (X / mode) ───────────────────────────────────── */
   .pilih-kisi { grid-template-columns: 1fr !important; }
