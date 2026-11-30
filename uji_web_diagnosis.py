@@ -65,7 +65,7 @@ def _post_file(url, nama, isi, tipe, timeout=25):
         return _Jawab(e.code, e.read())
 
 DIR = Path('/opt/data/services/statistik-lab')
-PORT = 8131
+PORT = 8135  # 30Nov26: 8131 dipakai kontainer lab-statistik-deskriptif (produksi), pindah ke port bebas
 BASE = f'http://127.0.0.1:{PORT}'
 
 LULUS = GAGAL = 0
