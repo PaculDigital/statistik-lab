@@ -529,6 +529,16 @@ let JALUR_AKTIF = null;   // 'mediasi' | 'moderasi' | null
 const JALUR_NILAI = {};   // key jalur -> koefisien
 const JALUR_NAMA = {};    // key peran  -> nama variabel
 
+// Model jalur mediasi yang X-nya DINAMIS (30Nov26, perintah Bos):
+// Tunggal, Paralel, Berjenjang — tombol "Tambah X" muncul dan tiap X
+// punya baris + jalur sendiri (sampai X8). Model jalur lain (moderasi,
+// gabungan, campuran) tetap satu X — mesinnya belum mendukung X jamak.
+function jalurMediasiX() {
+  return JALUR_AKTIF === 'mediasi'
+      || JALUR_AKTIF === 'mediasi-paralel'
+      || JALUR_AKTIF === 'mediasi-berjenjang';
+}
+
 // Nama variabel: bisa diubah user. Bawaan X1..X8, tapi BOS bisa menulis
 // "Tingkat Edukasi" dsb. Nama ini dipakai di tabel, hasil, dan berkas unduhan.
 const NAMA = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8'];
@@ -751,8 +761,9 @@ function bangunTabel() {
    persis tapi isinya beda. SATU tabel ini dibaca KEDUA tombol "Buatkan data".
    Baris: X1..X8 (+ tombol Tambah X, mentok X8), M/Z hanya di mode jalur,
    Y selalu ada. Arti angka: 0 = variabel tidak dipakai, kosong = default 3,
-   2–15 = jumlah pertanyaan. Di mode jalur, X2/X3 default 0 (mediasi dan
-   moderasi hanya punya satu X).
+   2–15 = jumlah pertanyaan. Di mode jalur, X2/X3 default 0 (moderasi dan
+   gabungan hanya punya satu X; mediasi Tunggal/Paralel/Berjenjang boleh
+   tambah X sampai X8, 30Nov26).
    ⚠️ AMAN dari lingkaran segarkan↔bangunTabel: fungsi ini TIDAK memanggil
    segarkan() maupun bangunTabel(), jadi boleh dipanggil dari keduanya. */
 let BUTIR = {};   // kunci -> nilai mentah ('' = kosong = default 3)
@@ -780,7 +791,9 @@ function bangunTabelSatu() {
   if (aktif && aktif.classList && aktif.classList.contains('butir-satu-input')) return;
   const jalur = !!JALUR_AKTIF;
   const cfg = jalur ? (JALUR_UI[JALUR_AKTIF] || {}) : null;
-  const nX = jalur ? 3 : JUMLAH_X;
+  // Mediasi (30Nov26): baris X mengikuti JUMLAH_X (tombol Tambah X).
+  // Jalur lain: tetap 3 baris X seperti dulu. Klasik: JUMLAH_X.
+  const nX = jalur ? (jalurMediasiX() ? JUMLAH_X : 3) : JUMLAH_X;
   let html = '';
   for (let i = 1; i <= nX; i++) {
     const kunci = 'X' + i;
@@ -802,13 +815,14 @@ function bangunTabelSatu() {
   const namaY = jalur ? ((JALUR_NAMA.y || '').trim() || 'Y') : 'Y';
   html += _barisButir(namaY, 'Y', 'y', BUTIR.y);
   tbody.innerHTML = html;
-  // Tombol Tambah X: hanya di mode klasik, mentok X8
+  // Tombol Tambah X: di mode klasik SELALU; di mode jalur HANYA untuk
+  // mediasi (Tunggal/Paralel/Berjenjang, 30Nov26). Mentok X8.
   const tmb = el('butir-tambah-x');
   const ket = el('butir-tambah-ket');
   if (tmb) {
-    tmb.style.display = jalur ? 'none' : '';
+    tmb.style.display = (jalur && !jalurMediasiX()) ? 'none' : '';
     tmb.disabled = JUMLAH_X >= 8;
-    if (ket) ket.textContent = jalur ? '' : (JUMLAH_X >= 8 ? 'Sudah mentok di X8.' : '');
+    if (ket) ket.textContent = (jalur && !jalurMediasiX()) ? '' : (JUMLAH_X >= 8 ? 'Sudah mentok di X8.' : '');
   }
   // Simpan nilai + jepit 0–15
   tbody.querySelectorAll('.butir-satu-input').forEach(inp => {
@@ -863,13 +877,27 @@ function paketKlasik() {
 
 // Kumpulkan SATU tabel -> item_per untuk endpoint jalur.
 // Kunci klien huruf kecil (x/m/z/y) seperti produksi.
+// Mediasi X jamak (30Nov26): kirim SEMUA X yang nilainya > 0 sebagai
+// x1..x8 (0 = tidak dipakai, kosong = default 3). X1 wajib > 0 —
+// X pertama adalah jalur utama (X lain = kovariat yang dikendalikan).
 function paketJalur() {
   if (!JALUR_AKTIF) return null;
   const cfg = JALUR_UI[JALUR_AKTIF] || {};
   const item_per = {};
-  const vX = _nilaiButir('X1');
-  if (vX === 0) return {salah: 'X wajib punya pertanyaan (isi 2–15, atau kosongkan untuk default 3).'};
-  item_per.x = vX === null ? 3 : vX;
+  if (jalurMediasiX()) {
+    const vX1 = _nilaiButir('X1');
+    if (vX1 === 0) return {salah: 'X wajib punya pertanyaan (isi 2–15, atau kosongkan untuk default 3).'};
+    for (let i = 1; i <= JUMLAH_X; i++) {
+      const v = _nilaiButir('X' + i);
+      if (v === null) item_per['x' + i] = 3;
+      else if (v > 0) item_per['x' + i] = v;
+      // v === 0 -> tidak dikirim (variabel tidak dipakai)
+    }
+  } else {
+    const vX = _nilaiButir('X1');
+    if (vX === 0) return {salah: 'X wajib punya pertanyaan (isi 2–15, atau kosongkan untuk default 3).'};
+    item_per.x = vX === null ? 3 : vX;
+  }
   let salah = null;
   (cfg.names || []).forEach(q => {
     if (q.key === 'x' || q.key === 'y') return;
@@ -1279,9 +1307,11 @@ el('x-kurang').addEventListener('click', () => setJumlahX(JUMLAH_X - 1));
 el('x-tambah').addEventListener('click', () => setJumlahX(JUMLAH_X + 1));
 // Tombol "Tambah X" di SATU tabel butir (29Nov26): menambah X lewat
 // setJumlahX yang sama — slider, tabel β, dan tabel butir ikut sinkron.
+// Di mode jalur mediasi (30Nov26) tombol ini JUGA jalan — setJumlahX
+// membangun ulang SATU tabel lewat segarkan() -> bangunTabelSatu().
 const _tmbButirX = el('butir-tambah-x');
 if (_tmbButirX) _tmbButirX.addEventListener('click', () => {
-  if (!JALUR_AKTIF) setJumlahX(JUMLAH_X + 1);
+  if (!JALUR_AKTIF || jalurMediasiX()) setJumlahX(JUMLAH_X + 1);
 });
 document.querySelectorAll('.pilih-kecil').forEach(b =>
   b.addEventListener('click', () => setJumlahX(parseInt(b.dataset.x, 10))));
@@ -1668,6 +1698,10 @@ const JALUR_UI = {
       {key: 'b', judul: 'Jalur b', sub: 'M (perantara) → Y', def: 0.40},
       {key: 'langsung', judul: 'Jalur langsung (c′)', sub: 'X → Y tanpa lewat M', def: 0.10},
     ],
+    // render 'mediasi' (30Nov26): tanpanya hasil jatuh ke gambarHasilUmum
+    // yang tidak menampilkan tabel a/b/c′ — fungsi gambarHasilMediasi
+    // sudah ada tapi tidak pernah terpanggil.
+    render: 'mediasi',
     names: [
       {key: 'x', label: 'X — penyebab', def: 'Harga'},
       {key: 'm', label: 'M — perantara', def: 'Kepuasan Pelanggan'},
@@ -2270,7 +2304,10 @@ el('jalur-tombol').addEventListener('click', async () => {
     const _rc = (JALUR_UI[JALUR_AKTIF] || {}).render;
     kotak.innerHTML = _rc === 'mediasi' ? gambarHasilMediasi(d)
       : _rc === 'moderasi' ? gambarHasilModerasi(d)
-      : _rc === 'berjenjang' ? gambarHasilBerjenjang(d)
+      // Berjenjang X jamak (30Nov26): analisisnya jalur umum (persamaan),
+      // jadi rendernya ikut umum — bukan gambarHasilBerjenjang (bentuk
+      // hasilnya beda: tidak ada kunci a/d/b/cp tunggal).
+      : _rc === 'berjenjang' ? (d.banyak_x ? gambarHasilUmum(d) : gambarHasilBerjenjang(d))
       : gambarHasilUmum(d);
     // FIX 9Nov26: addon info di jalur juga
     kotak.innerHTML += _renderAddonInfo(d);
