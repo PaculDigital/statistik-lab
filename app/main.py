@@ -1137,6 +1137,9 @@ async def api_buat_data(payload: dict, request: Request):
             nama_x=payload.get('nama_x') or None,
             # cara = cara MENGUJI Y, terpisah dari jumlah X (ACC Bos 18Sep26)
             cara=str(payload.get('cara', 'sederhana')),
+            # jumlah butir PER VARIABEL + addon mode penelitian (29Nov26)
+            item_per=payload.get('item_per'),
+            addon=payload.get('addon'),
         )
     except Exception as e:                       # noqa: BLE001
         raise HTTPException(status_code=400, detail=f'Gagal membuat data: {e}')
@@ -1164,6 +1167,9 @@ async def api_buat_data_jalur(payload: dict, request: Request):
             skala=int(payload.get('skala', 5)),
             alpha=float(payload.get('alpha', 0.85)),
             mode=str(payload.get('mode', 'presisi')),
+            # jumlah butir PER KONSTRUK + addon mode penelitian (29Nov26)
+            item_per=payload.get('item_per'),
+            addon=payload.get('addon'),
         )
     except Exception as e:                       # noqa: BLE001
         raise HTTPException(status_code=400, detail=f'Gagal membuat data: {e}')

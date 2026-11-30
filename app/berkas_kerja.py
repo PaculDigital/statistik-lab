@@ -159,11 +159,197 @@ def uji_f(X, y) -> dict:
             'tabel': tabel}
 
 
+# ═══════════════════════════════════════════════════════════════════════
+# JUMLAH BUTIR PER VARIABEL + MODE PENELITIAN / ADDON (29Nov26)
+#
+# REKONSTRUKSI dari perilaku produksi yang terukur lewat probe curl
+# (kode server produksi TIDAK ADA di repo mana pun — agen Bos dulu deploy
+# tanpa push; yang ada hanya HTML live + respons API-nya):
+#   • item_per DIHORMATI server: jalur mediasi {x:6, m:6, y:5} → 17 kolom
+#     X1–X6, M1–M6, Y1–Y5; klasik {X1:6, Y:5} → 11 kolom. Kosong = 3.
+#   • addon {mode, demografi, reverse_pct, outlier_pct, quality_gate}:
+#     demografi HANYA menerima nilai checkbox halaman — 'usia', 'gender',
+#     'pendidikan', 'pekerjaan' (huruf kecil); 'Usia'/'Jenis Kelamin' DITOLAK
+#     → _addon_demografi [] (misteri probe 29Nov26: TERJAWAB — nilainya
+#     salah, bukan servernya rusak). Balasan memakai LABEL kapital.
+#   • reverse = skala+1−nilai pada butir terpilih (terukur dari CSV unduhan:
+#     2→4, 4→2, 3→3 pada skala 5); outlier = baris diganti jawaban acak.
+#   • YANG DITAMPILKAN (koefisien + pratinjau) dihitung dari data BERSIH —
+#     terukur: reverse 30% maupun outlier 100% TIDAK mengubah 'bersama'
+#     (0,5002745121207308 sama persis) maupun pratinjau. Yang KOTOR hanya
+#     data unduhan + quality gate (α X −19,139 pada probe jalur).
+#   • Quality gate = α Cronbach tiap konstruk (batas ≥ 0,70) + Shapiro-Wilk
+#     butir pertama konstruk pertama (batas p > 0,05). TIDAK ADA gate VIF
+#     walau panel halaman menyebutnya — yang direplikasi hanya gate nyata.
+#   • PERBAIKAN atas produksi: unduhan produksi 500 saat demografi aktif
+#     (kolom string masuk ke _baris yang memaksa int). Di sini demografi
+#     disimpan TERPISAH (data['demografi']) dan _baris menanganinya —
+#     unduhan tetap jalan. Pratinjau juga dibuat SEJAJAR dengan kolom
+#     (produksi: kolom 13 vs pratinjau 11 — tidak sejajar).
+# ═══════════════════════════════════════════════════════════════════════
+
+_DEMO_LABEL = {'usia': 'Usia', 'gender': 'Gender',
+               'pendidikan': 'Pendidikan', 'pekerjaan': 'Pekerjaan'}
+# kunci jalur dari klien (huruf kecil) -> kode konstruk mesin
+_KUNCI_JALUR = {'x': 'X', 'm': 'M', 'm1': 'M1', 'm2': 'M2',
+                'z': 'Z', 'z1': 'Z1', 'z2': 'Z2', 'y': 'Y'}
+_BUTIR_BAKU = 3
+
+
+def _normalisasi_item_per(item_per, kunci, baku=_BUTIR_BAKU):
+    """item_per mentah (dari JSON) -> {kode_konstruk: jumlah_butir}.
+
+    0 / kosong / bukan angka / di luar 2–15 = pakai baku (3). Kunci
+    dicocokkan tanpa peduli huruf besar-kecil ('x' == 'X').
+    """
+    src = item_per if isinstance(item_per, dict) else {}
+    peta = {str(k).lower(): v for k, v in src.items()}
+    hasil = {}
+    for k in kunci:
+        try:
+            v = int(peta.get(str(k).lower()))
+        except (TypeError, ValueError):
+            v = 0
+        hasil[k] = v if 2 <= v <= 15 else baku
+    return hasil
+
+
+def _cronbach_alpha(mat) -> float:
+    """Alpha Cronbach dari matriks item (baris=responden, kolom=butir)."""
+    mat = np.asarray(mat, dtype=float)
+    if mat.ndim != 2 or mat.shape[1] < 2 or mat.shape[0] < 3:
+        return 0.0
+    k = mat.shape[1]
+    var_total = float(np.var(mat.sum(axis=1), ddof=1))
+    if var_total <= 0:
+        return 0.0
+    var_item = float(np.sum(np.var(mat, axis=0, ddof=1)))
+    return float(k / (k - 1) * (1 - var_item / var_total))
+
+
+def _terapkan_addon(d, addon, skala, seed):
+    """Terapkan addon mode penelitian ke hasil yang SUDAH jadi (in-place).
+
+    Dipanggil SETELAH koefisien + pratinjau dihitung dari data bersih —
+    jadi yang tampil di layar tetap angka target yang diminta user,
+    sedangkan data yang DIUNDUH (d['data']) menjadi realistis: ada kolom
+    demografi, sebagian butir di-reverse-code, sebagian responden outlier.
+    Quality gate dihitung dari data KOTOR itu (sesuai probe produksi).
+    """
+    if not isinstance(addon, dict):
+        return
+    mode = str(addon.get('mode') or '').strip() or 'disertasi'
+    n = int(d.get('n') or 0)
+    data = d.get('data') or {}
+    item = data.get('item') or {}
+    if n <= 0 or not item:
+        return
+    rng = np.random.default_rng((seed or 7) + 777)
+
+    # ── 1. kolom demografi (nilai checkbox halaman, huruf kecil) ──────
+    diminta = addon.get('demografi') or []
+    label_demo = []
+    for v in diminta:
+        # ⚠️ COCOK PERSIS (tanpa lower): produksi menolak 'Usia'/'Jenis
+        # Kelamin — hanya 'usia'/'gender'/'pendidikan'/'pekerjaan' yang
+        # diterima (nilai checkbox halaman). Terukur di probe 29Nov26.
+        label = _DEMO_LABEL.get(v) if isinstance(v, str) else None
+        if label and label not in label_demo:
+            label_demo.append(label)
+    if label_demo:
+        demo_kolom = {}
+        for label in label_demo:
+            if label == 'Usia':
+                nilai = rng.integers(18, 61, size=n).tolist()
+            elif label == 'Gender':
+                nilai = rng.choice(['Laki-laki', 'Perempuan'],
+                                   size=n).tolist()
+            elif label == 'Pendidikan':
+                nilai = rng.choice(['SMA', 'D3', 'S1', 'S2'],
+                                   size=n).tolist()
+            else:  # Pekerjaan
+                nilai = rng.choice(['Pelajar/Mahasiswa', 'Karyawan Swasta',
+                                    'Wiraswasta', 'PNS', 'Lainnya'],
+                                   size=n).tolist()
+            demo_kolom[label] = nilai
+        data['demografi'] = demo_kolom
+        d['kolom'] = label_demo + list(d.get('kolom') or [])
+        d['pratinjau'] = [[demo_kolom[lb][i] for lb in label_demo] + baris
+                          for i, baris in enumerate(d.get('pratinjau') or [])]
+        d['kolom_pls'] = _header_pls({'kolom': d['kolom'],
+                                      'nama_x': d.get('nama_x') or [],
+                                      'kode_x': d.get('kode_x') or []})
+
+    # ── 2. reverse-code: sebagian butir dibalik (skala+1−nilai) ────────
+    try:
+        pct_rev = int(addon.get('reverse_pct') or 0)
+    except (TypeError, ValueError):
+        pct_rev = 0
+    pct_rev = max(0, min(100, pct_rev))
+    semua_kolom = [(nm, j, f'{nm}{j + 1}')
+                   for nm, mat in item.items()
+                   for j in range(mat.shape[1])]
+    rev_cols = None
+    if pct_rev > 0 and semua_kolom:
+        k = int(round(pct_rev / 100 * len(semua_kolom)))
+        k = max(1, min(len(semua_kolom), k))
+        rev_cols = []
+        for idx in rng.choice(len(semua_kolom), size=k, replace=False):
+            nm, j, nama = semua_kolom[int(idx)]
+            item[nm][:, j] = (int(skala) + 1) - item[nm][:, j]
+            rev_cols.append(nama)
+    d['_reverse_cols'] = rev_cols
+
+    # ── 3. outlier: sebagian responden diganti jawaban acak ───────────
+    try:
+        pct_out = int(addon.get('outlier_pct') or 0)
+    except (TypeError, ValueError):
+        pct_out = 0
+    pct_out = max(0, min(100, pct_out))
+    out_idx = None
+    if pct_out > 0:
+        k = max(1, min(n, int(round(pct_out / 100 * n))))
+        out_idx = sorted(int(i) for i in
+                         rng.choice(n, size=k, replace=False))
+        for i in out_idx:
+            for mat in item.values():
+                mat[i, :] = rng.integers(1, int(skala) + 1,
+                                         size=mat.shape[1])
+    d['_outlier_idx'] = out_idx
+
+    # ── 4. penanda addon (persis nama kunci produksi) ─────────────────
+    d['_addon_mode'] = mode
+    d['_addon_demografi'] = label_demo
+    if addon.get('quality_gate'):
+        gates = []
+        for nm, mat in item.items():
+            a = _cronbach_alpha(mat)
+            ok = a >= 0.70
+            gates.append({'test': f'Cronbach α ({nm})',
+                          'nilai': round(float(a), 4), 'batas': '≥ 0.70',
+                          'lulus': bool(ok), 'status': '✅' if ok else '❌'})
+        nama_awal, mat_awal = next(iter(item.items()))
+        try:
+            p = float(stats.shapiro(mat_awal[:, 0]).pvalue)
+        except Exception:                              # noqa: BLE001
+            p = 1.0
+        ok = p > 0.05
+        gates.append({'test': f'Shapiro-Wilk ({nama_awal}1)',
+                      'nilai': round(p, 4), 'batas': 'p > 0.05',
+                      'lulus': bool(ok), 'status': '✅' if ok else '❌'})
+        d['_quality_gate'] = {'gates': gates,
+                              'semua_lulus': bool(all(g['lulus']
+                                                      for g in gates))}
+    else:
+        d['_quality_gate'] = None
+
+
 def buat_data(n: int, x: int, beta: list[float], skala: int = 5,
               alpha: float = 0.85, mode: str = 'presisi',
               seed: int | None = None,
               nama_x: list[str] | None = None,
-              cara: str = 'sederhana') -> dict:
+              cara: str = 'sederhana',
+              item_per=None, addon=None) -> dict:
     """Bangun data + ukur ulang HASILNYA SENDIRI (jujur).
 
     nama_x = nama variabel dari user (mis. ['Tingkat Edukasi', 'Motivasi']).
@@ -183,6 +369,10 @@ def buat_data(n: int, x: int, beta: list[float], skala: int = 5,
     """
     n = max(30, min(2000, int(n)))
     x = max(1, min(8, int(x)))
+    # Pagar mode hasil (29Nov26): nilai di luar ketiganya dulu KeyError di
+    # mode_label -> 400 tanpa penjelasan (kejadian: kartu mode penelitian
+    # sempat mengirim 'disertasi' sebagai mode hasil).
+    mode = mode if mode in ('presisi', 'natural', 'presisi_variasi') else 'presisi'
     cara = cara if cara in ('sederhana', 'berganda', 'keduanya',
                             'berantai') else 'sederhana'
     if x == 1:
@@ -247,6 +437,9 @@ def buat_data(n: int, x: int, beta: list[float], skala: int = 5,
         nm = (nama_x[i].strip() if nama_x and i < len(nama_x) and nama_x[i] else '')
         label_x.append(nm or kode_x[i])
 
+    # jumlah butir PER VARIABEL (29Nov26): kunci yang tak disebut = 3.
+    ip_butir = _normalisasi_item_per(item_per, kode_x + ['Y'])
+
     # ═══════════════════════════════════════════════════════════════════════
     # CATATAN: 'jalur' dibangun di dalam _bangun() karena bisa dibangun DUA
     # KALI (sekali normal + sekali dengan target terkoreksi).
@@ -307,8 +500,8 @@ def buat_data(n: int, x: int, beta: list[float], skala: int = 5,
                    for i in range(x - 1)] + jap
         kel = kalibrasi_per_jalur(
             jap, n_resp=n, toleransi=tol, maks_putaran=putaran,
-            item_per=3, skala=int(skala), alpha_rentang=(alpha, alpha),
-            seed=seed_ini)
+            item_per=ip_butir, skala=int(skala),
+            alpha_rentang=(alpha, alpha), seed=seed_ini)
         dat = kel['data']
         Sk = np.column_stack([_skor_item(dat, nm) for nm in kode_x] +
                              [_skor_item(dat, 'Y')])
@@ -459,9 +652,9 @@ def buat_data(n: int, x: int, beta: list[float], skala: int = 5,
     from app.berkas_kerja import _header_pls
     kolom_pls = _header_pls({'kolom': kolom, 'nama_x': label_x, 'kode_x': kode_x})
 
-    return {'n': n, 'jumlah_item': len(kolom), 'kolom': kolom,
-            'kolom_pls': kolom_pls,
-            'pratinjau': pratinjau, 'jalur': daftar, 'r2': r2,
+    hasil = {'n': n, 'jumlah_item': len(kolom), 'kolom': kolom,
+             'kolom_pls': kolom_pls,
+             'pratinjau': pratinjau, 'jalur': daftar, 'r2': r2,
             'galat_maks': galat, 'mode': mode, 'mode_label': mode_label,
             'nama_x': label_x, 'kode_x': kode_x,
             # hasil DUA CARA (ACC Bos 18Sep26) — halaman hasil menampilkan
@@ -480,6 +673,11 @@ def buat_data(n: int, x: int, beta: list[float], skala: int = 5,
             'r2_terpisah': (max((j['r2'] for j in terpisah), default=0.0)
                             if terpisah else 0.0),
             'data': data}
+    # addon mode penelitian (29Nov26): hanya mengotori data UNDUHAN +
+    # quality gate; koefisien & pratinjau di atas tetap dari data bersih.
+    if addon:
+        _terapkan_addon(hasil, addon, skala, seed_pakai)
+    return hasil
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -935,7 +1133,8 @@ def _hasil_berjenjang(df, p: dict, nama_lb: dict) -> dict:
 
 def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
                     skala: int = 5, alpha: float = 0.85,
-                    mode: str = 'presisi', seed: int | None = None) -> dict:
+                    mode: str = 'presisi', seed: int | None = None,
+                    item_per=None, addon=None) -> dict:
     """Bangun data model jalur + ukur ulang HASILNYA SENDIRI (jujur).
 
     model  : 'mediasi' | 'moderasi'
@@ -955,6 +1154,7 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
 
     n = max(30, min(2000, int(n or 150)))
     skala = int(skala or 5)
+    mode = mode if mode in ('presisi', 'natural', 'presisi_variasi') else 'presisi'
     alpha = min(0.95, max(0.60, float(alpha or 0.85)))
     seed_pakai = seed if seed is not None else 7
     params = dict(params or {})
@@ -1035,8 +1235,15 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
     else:  # 'presisi' & 'presisi_variasi' -> kalibrasi penuh
         tol, putaran = 0.02, 40
 
+    # jumlah butir PER KONSTRUK (29Nov26): kunci klien huruf kecil
+    # ('x','m','y',...) dipetakan dulu ke kode mesin ('X','M','Y',...).
+    _ip_klien = ({_KUNCI_JALUR.get(str(k).lower(), str(k).upper()): v
+                  for k, v in item_per.items()}
+                 if isinstance(item_per, dict) else {})
+    ip_butir = _normalisasi_item_per(_ip_klien, konstruk)
+
     kel = kalibrasi_per_jalur(
-        jalur, n_resp=n, item_per=3, skala=skala,
+        jalur, n_resp=n, item_per=ip_butir, skala=skala,
         alpha_rentang=(alpha, alpha), toleransi=tol,
         maks_putaran=putaran, seed=seed_pakai,
         interaksi=interaksi)
@@ -1094,16 +1301,21 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
                              'kode_x': kode_x})
 
     galat_maks = float(kel.get('galat_maks', 0.0) or 0.0)
-    return {'model': model, 'n': n, 'diminta': diminta,
-            'hasil': hasil,
-            'nama': {k: _label(k, k.upper()) for k in nama_lb},
-            'galat_maks': galat_maks,
-            'tercapai': bool(kel.get('tercapai', False)),
-            'mode': mode,
-            'kolom': kolom, 'kolom_pls': kolom_pls,
-            'jumlah_item': len(kolom), 'pratinjau': pratinjau,
-            'nama_x': label_x, 'kode_x': kode_x,
-            'data': data}
+    hasil_jalur = {'model': model, 'n': n, 'diminta': diminta,
+                   'hasil': hasil,
+                   'nama': {k: _label(k, k.upper()) for k in nama_lb},
+                   'galat_maks': galat_maks,
+                   'tercapai': bool(kel.get('tercapai', False)),
+                   'mode': mode,
+                   'kolom': kolom, 'kolom_pls': kolom_pls,
+                   'jumlah_item': len(kolom), 'pratinjau': pratinjau,
+                   'nama_x': label_x, 'kode_x': kode_x,
+                   'data': data}
+    # addon mode penelitian (29Nov26): hanya mengotori data UNDUHAN +
+    # quality gate; koefisien & pratinjau di atas tetap dari data bersih.
+    if addon:
+        _terapkan_addon(hasil_jalur, addon, skala, seed_pakai)
+    return hasil_jalur
 
 
 # ── simpan hasil terakhir untuk unduhan ─────────────────────────────────
@@ -1219,12 +1431,32 @@ def ambil_terakhir(sesi=None) -> dict:
 
 
 def _baris(d: dict):
-    """Hasilkan baris data sebagai list nilai (item demi item)."""
+    """Hasilkan baris data sebagai list nilai (item demi item).
+
+    Baris mengikuti URUTAN d['kolom'] (bukan urutan dict item) supaya
+    kolom demografi — yang disimpan TERPISAH di data['demografi'] karena
+    nilainya string — tetap sejajar dengan kepalanya di CSV/Excel.
+    (Produksi 500 di titik ini: demografi ikut masuk data['item'] lalu
+    dipaksa int() di sini.)
+    """
     data = d['data']
+    item = data.get('item') or {}
+    demo = data.get('demografi') or {}
+    peta = {}
+    for nm, mat in item.items():
+        for j in range(mat.shape[1]):
+            peta[f'{nm}{j + 1}'] = (nm, j)
     for i in range(d['n']):
-        yield [int(data['item'][nm][i, j])
-               for nm in data['item']
-               for j in range(data['item'][nm].shape[1])]
+        baris = []
+        for kol in d['kolom']:
+            if kol in demo:
+                baris.append(demo[kol][i])
+            elif kol in peta:
+                nm, j = peta[kol]
+                baris.append(int(item[nm][i, j]))
+            else:
+                baris.append('')
+        yield baris
 
 
 def _header_ramah(d: dict) -> list[str]:
