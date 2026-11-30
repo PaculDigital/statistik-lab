@@ -183,6 +183,23 @@ def _derau_otomatis(jalur: list[dict], sd_derau: float | None) -> float:
     if sd_derau is not None:
         return float(sd_derau)
 
+    # (30Nov26) target dengan 2+ sumber yang KUAT (Σ|β| > 1,0 — mis. dua X
+    # @0,55 ke M1 yang sama): derau 0,6 membuat bobot mentok di clip
+    # sebelum β terbaca mencapai target (terukur berjenjang 2X: galat beku
+    # 0,0457, bobot X→M1 di 0,98). Derau 0,4 memberi ruang tanpa mengubah
+    # target maupun toleransi. Hanya bila saudara <= 2 (di atas itu aturan
+    # pemisah yang lama tetap menang).
+    for j in jalur:
+        if len(j['dari']) >= 2 and \
+                sum(abs(float(v)) for v in j['dari'].values()) > 1.0:
+            dari_anak: dict[str, int] = {}
+            for jj in jalur:
+                for s in jj['dari']:
+                    dari_anak[s] = dari_anak.get(s, 0) + 1
+            if max(dari_anak.values(), default=1) <= 2:
+                return 0.4
+            break
+
     # hitung berapa anak yang lahir dari tiap induk
     dari: dict[str, int] = {}
     for j in jalur:
@@ -208,7 +225,8 @@ def kalibrasi_per_jalur(jalur: list[dict],
                         maks_putaran: int = 40,
                         lapor: bool = False,
                         seed: int = 42,
-                        interaksi: list[dict] | None = None) -> dict:
+                        interaksi: list[dict] | None = None,
+                        ukur_penuh: dict[str, list[str]] | None = None) -> dict:
     """Kalibrasi bobot tiap jalur sampai koefisien terukurnya = yang diminta.
 
     Parameter
@@ -218,6 +236,23 @@ def kalibrasi_per_jalur(jalur: list[dict],
          {"target": "Y", "x": "X1", "z": "Z2", "bobot": 0.10}]
         Suku interaksi IKUT dikalibrasi: ia masuk ke target yang sama dengan
         sumber biasa (ukuran = regresi target ~ sumber biasa + suku interaksi).
+    ukur_penuh : prediktor TAMBAHAN saat MENGUKUR satu target (bukan saat
+        mengoreksi) — mis. {'M2': ['X', 'M1'], 'Y': ['X', 'M1', 'M2']}.
+        Dipakai bila persamaan yang DITAMPILKAN ke user (cara SPSS: tiap
+        target diregresi pada SEMUA pendahulunya) lebih lebar dari spek
+        strukturalnya — contoh mediasi berjenjang: M2 hanya lahir dari M1
+        dan Y hanya dari X + M2, tapi SPSS membaca M2 ~ X + M1 dan
+        Y ~ X + M1 + M2. Tanpa ini kalibrasi mengklaim "tercapai" pada
+        persamaan rantai sementara angka SPSS-nya meleset jauh (terukur
+        30Nov26, Berjenjang 2X: d rantai 0,467 lawan SPSS 0,359;
+        c' rantai 0,092 lawan SPSS -0,002). Galat ukur butir Likert
+        melemahkan (atenuasi) koefisien persamaan penuh; kalibrasi
+        mengompensasi dengan menaikkan bobot struktural (batas 2,0),
+        BUKAN dengan mengubah target atau toleransi. Hanya bobot yang
+        ada di spek yang dikoreksi; koefisien prediktor tambahan
+        (bocoran antar-prediktor berkorelasi) diukur tapi tidak
+        dikoreksi dan tidak masuk galat. Bila None: ukur = spek
+        (perilaku lama, semua model lain yang speknya sudah penuh).
 
     Return
     ------
@@ -262,6 +297,45 @@ def kalibrasi_per_jalur(jalur: list[dict],
     # derau otomatis dari struktur model (lihat _derau_otomatis)
     sd_derau = _derau_otomatis(jalur, sd_derau)
 
+    # Langkah koreksi ADAPTIF per jalur (30Nov26): langkah tetap 0,85
+    # selama galat searah; kalau TANDA galat berbalik antar-putaran
+    # (osilasi — terukur berjenjang 2X: M1→M2 berayun 0,489/0,413 karena
+    # laju setempat d(terbaca)/d(bobot) ≈ 2,3 > 1, jadi koreksi 0,85
+    # melompati target bolak-balik), langkah diparuh (lantai 0,10);
+    # kalau searah lagi, pulih perlahan ke 0,85. Tanpa ini putaran
+    # berayun dan galat tidak pernah <= toleransi.
+    _langkah: dict[tuple, float] = {}
+    _tanda: dict[tuple, float] = {}
+
+    # Batas bobot LATEN 2,0 (30Nov26 — dulu 0,98): bobot di sini adalah
+    # angka SEBELUM koreksi atenuasi (dibagi ρ≈0,85 di bangun_berurutan),
+    # jadi bukan korelasi dan boleh > 1. Batas 0,98 membuat kalibrasi
+    # kelaparan pada konstruk bervarians kecil: terukur berjenjang 2X
+    # seed 2 — M2→Y mentok 0,98 padahal terbaca baru 0,29 (target 0,40;
+    # atenuasi item untuk M2 yang sd-nya kecil mencapai 0,37×), butuh
+    # bobot ≈1,38. Batas 2,0 memberi ruang tanpa mengubah target apa pun;
+    # model yang tadinya lulus tidak pernah menyentuh batas ini.
+    _BATAS_BOBOT = 2.0
+
+    def _geser(kunci, bobot_lama, galat):
+        lg = _langkah.get(kunci, 0.85)
+        t_lama = _tanda.get(kunci, 0.0)
+        if t_lama != 0.0 and galat != 0.0 and (galat > 0) != (t_lama > 0):
+            lg = max(0.10, lg * 0.5)
+        elif t_lama != 0.0 and galat != 0.0 and (galat > 0) == (t_lama > 0):
+            lg = min(0.85, lg * 1.15)
+        _langkah[kunci] = lg
+        _tanda[kunci] = galat
+        return float(np.clip(bobot_lama + lg * galat,
+                             -_BATAS_BOBOT, _BATAS_BOBOT))
+
+    # Prediktor yang dipakai saat MENGUKUR target t (lihat ukur_penuh):
+    # spek struktural + prediktor tambahan (persamaan penuh, cara SPSS).
+    # Galat & koreksi HANYA untuk bobot yang ada di spek.
+    def _sumber_ukur(t, sumber):
+        penuh = (ukur_penuh or {}).get(t) or []
+        return list(dict.fromkeys(list(sumber) + list(penuh)))
+
     riwayat = []
     for putaran in range(1, maks_putaran + 1):
         data, _ = _bangun(jalur_kerja, n_resp, item_per, skala, korelasi_x,
@@ -271,16 +345,18 @@ def kalibrasi_per_jalur(jalur: list[dict],
         semua_pas = True
         for t in urutan:
             sumber = list(bobot[t].keys())
+            ukur = _sumber_ukur(t, sumber)
             minta = np.array([target_minta[t][s] for s in sumber])
-            dapat = ukur_jalur(data, t, sumber)
+            dapat_semua = ukur_jalur(data, t, ukur)
+            dapat = np.array([dapat_semua[ukur.index(s)] for s in sumber])
             galat = minta - dapat
             galat_maks = max(galat_maks, float(np.max(np.abs(galat))))
             if float(np.max(np.abs(galat))) > toleransi:
                 semua_pas = False
-            # koreksi: geser bobot sebesar galat / laju (laju ~ d(dapat)/d(bobot))
+            # koreksi: geser bobot sebesar galat × langkah adaptif
+            # (laju ~ d(dapat)/d(bobot); lihat _geser di atas).
             for i, s in enumerate(sumber):
-                bobot[t][s] = float(np.clip(bobot[t][s] + 0.85 * galat[i],
-                                            -0.98, 0.98))
+                bobot[t][s] = _geser((t, s), bobot[t][s], float(galat[i]))
         # suku interaksi: ukur & geser juga — CARA MRA (partial),
         # BUKAN regresi sederhana (lihat _ukur_interaksi_mra).
         inter_per_target: dict[str, list[dict]] = {}
@@ -294,8 +370,7 @@ def kalibrasi_per_jalur(jalur: list[dict],
                 galat_maks = max(galat_maks, abs(g))
                 if abs(g) > toleransi:
                     semua_pas = False
-                it["bobot"] = float(np.clip(it["bobot"] + 0.85 * g,
-                                            -0.98, 0.98))
+                it["bobot"] = _geser(('interaksi', s), it["bobot"], g)
         for j in jalur_kerja:
             j["dari"] = dict(bobot[j["target"]])
         riwayat.append({"putaran": putaran, "galat_maks": round(galat_maks, 4)})
@@ -312,8 +387,10 @@ def kalibrasi_per_jalur(jalur: list[dict],
     hasil, galat_akhir = {}, {}
     for t in urutan:
         sumber = list(bobot[t].keys())
+        ukur = _sumber_ukur(t, sumber)
         minta = np.array([target_minta[t][s] for s in sumber])
-        dapat = ukur_jalur(data, t, sumber)
+        dapat_semua = ukur_jalur(data, t, ukur)
+        dapat = np.array([dapat_semua[ukur.index(s)] for s in sumber])
         for i, s in enumerate(sumber):
             hasil[f"{s}->{t}"] = round(float(dapat[i]), 4)
             galat_akhir[f"{s}->{t}"] = round(float(dapat[i] - minta[i]), 4)
