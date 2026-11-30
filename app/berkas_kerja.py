@@ -53,6 +53,63 @@ def kelas_p(p: float) -> tuple[str, str]:
     return 'pita-merah', 'Tidak signifikan'
 
 
+def _angka_id(v, d=3):
+    """Angka tampil gaya Indonesia: koma desimal (30Nov26).
+
+    HANYA untuk kalimat/ket siap-tampil di hasil. Nilai kosong/NaN
+    tampil '-' (tanda hubung). Jangan dipakai untuk angka yang dihitung
+    lagi di Python (payload JSON tetap angka biasa).
+    """
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return '-'
+    if n != n:
+        return '-'
+    return f'{n:.{d}f}'.replace('.', ',')
+
+
+def _p_id(p):
+    """Nilai p tampil beserta pembandingnya: '< 0,001' atau '= 0,0001'.
+
+    Dipakai sebagai `p {_p_id(p)}` sehingga kalimatnya terbaca
+    "p < 0,001" atau "p = 0,0001". Nilai p tidak pernah persis nol,
+    jadi "p = 0,0000" tidak pernah tampil.
+    """
+    try:
+        n = float(p)
+    except (TypeError, ValueError):
+        return '= -'
+    if n != n:
+        return '= -'
+    if n < 0.001:
+        return '< 0,001'
+    return '= ' + _angka_id(n, 4)
+
+
+def _rapikan_kalimat_hasil(d):
+    """Rapikan kalimat/ket TAMPIL di hasil jalur ke koma Indonesia (30Nov26).
+
+    Kalimat dari app/hitung/kaitan.py (TERKUNCI, tidak boleh diubah)
+    masih memakai titik desimal dan bisa menulis "p = 0.0000". Fungsi
+    ini TIDAK menyentuh kaitan.py: ia hanya merapikan salinan kalimat
+    yang sudah diterima berkas_kerja.py, di tempat, sebelum dikirim ke
+    halaman. Angka di payload (b, p, CI) tetap angka biasa, tidak diubah.
+    """
+    import re as _re
+    if isinstance(d, dict):
+        for k, v in d.items():
+            if k in ('kalimat', 'ket') and isinstance(v, str):
+                t = _re.sub(r'(\d+)\.(\d+)', r'\1,\2', v)
+                t = t.replace('p = 0,0000', 'p < 0,001').replace('p=0,0000', 'p < 0,001')
+                d[k] = t
+            else:
+                _rapikan_kalimat_hasil(v)
+    elif isinstance(d, list):
+        for v in d:
+            _rapikan_kalimat_hasil(v)
+
+
 def _skor_item(data: dict, nama: str) -> np.ndarray:
     """Skor konstruk = rata-rata item VALID (-1 = sel kosong, diabaikan).
 
@@ -155,7 +212,7 @@ def uji_f(X, y) -> dict:
             # kalimat siap-pakai untuk mahasiswa — HANGAT, tidak menakutkan
             'kalimat': (
                 f'Secara bersama-sama, {k} variabel ini {"berpengaruh" if p < 0.05 else "tidak berpengaruh"} '
-                f'terhadap Y (F={F:.3f}; p={p:.4f}; R²={r2:.3f}).'),
+                f'terhadap Y (F={_angka_id(F)}; p {_p_id(p)}; R²={_angka_id(r2)}).'),
             'tabel': tabel}
 
 
@@ -792,11 +849,11 @@ def _simpul_paralel(p, h, nm):
         jenis = f'mediasi hanya via {nm["m2"]}'
     else:
         jenis = 'tidak ada mediasi'
-    kalimat = (f'Pengaruh tak langsung via {nm["m1"]}: {t[0]["b"]:.3f} '
+    kalimat = (f'Pengaruh tak langsung via {nm["m1"]}: {_angka_id(t[0]["b"])} '
                f'{"(signifikan)" if s1 else "(tidak signifikan)"}; '
-               f'via {nm["m2"]}: {t[1]["b"]:.3f} '
+               f'via {nm["m2"]}: {_angka_id(t[1]["b"])} '
                f'{"(signifikan)" if s2 else "(tidak signifikan)"}. '
-               f'Total tak langsung: {t[0]["b"]+t[1]["b"]:.3f}.')
+               f'Total tak langsung: {_angka_id(t[0]["b"]+t[1]["b"])}.')
     return jenis, kalimat
 
 
@@ -816,9 +873,9 @@ def _simpul_paralel_banyak_x(p, h, nm):
         n_sig += int(bool(s1['signifikan'])) + int(bool(s2['signifikan']))
         x_nama = s1['nama'].split('→')[0]
         bagian.append(
-            f"{x_nama}: via {nm['m1']} {s1['b']:.3f} "
+            f"{x_nama}: via {nm['m1']} {_angka_id(s1['b'])} "
             f"({'signifikan' if s1['signifikan'] else 'tidak signifikan'}); "
-            f"via {nm['m2']} {s2['b']:.3f} "
+            f"via {nm['m2']} {_angka_id(s2['b'])} "
             f"({'signifikan' if s2['signifikan'] else 'tidak signifikan'})")
     jenis = ('tidak ada mediasi' if n_sig == 0
              else f'mediasi paralel ({n_sig} dari {len(t)} jalur signifikan)')
@@ -839,9 +896,9 @@ def _simpul_berjenjang_banyak_x(p, h, nm):
         n_sig += int(bool(s1['signifikan'])) + int(bool(s2['signifikan']))
         x_nama = s1['nama'].split('→')[0]
         bagian.append(
-            f"{x_nama}: via {nm['m1']} {s1['b']:.3f} "
+            f"{x_nama}: via {nm['m1']} {_angka_id(s1['b'])} "
             f"({'signifikan' if s1['signifikan'] else 'tidak signifikan'}); "
-            f"via rantai {nm['m1']}→{nm['m2']} {s2['b']:.3f} "
+            f"via rantai {nm['m1']}→{nm['m2']} {_angka_id(s2['b'])} "
             f"({'signifikan' if s2['signifikan'] else 'tidak signifikan'})")
     jenis = ('tidak ada mediasi' if n_sig == 0
              else f'mediasi berjenjang ({n_sig} dari {len(t)} jalur '
@@ -952,7 +1009,7 @@ def _simpul_campuran(p, h, nm):
     jenis = ('tidak ada mediasi' if n_sig == 0
              else f'mediasi campuran ({n_sig} dari 3 jalur signifikan)')
     kalimat = '; '.join(
-        f"{x['nama']}: {x['b']:.3f} "
+        f"{x['nama']}: {_angka_id(x['b'])} "
         f"({'signifikan' if x['signifikan'] else 'tidak signifikan'})"
         for x in t)
     return jenis, kalimat + '.'
@@ -973,9 +1030,9 @@ def _simpul_dual(p, h, nm):
     else:
         jenis = 'tidak ada yang memoderasi'
     d = next(e['delta_r2'] for e in h['persamaan'] if e['target'] == 'Y')
-    kalimat = (f'Interaksi X×{nm["z1"]}: b={ks[0]["b"]:.3f} (p={ks[0]["p"]:.4f}); '
-               f'X×{nm["z2"]}: b={ks[1]["b"]:.3f} (p={ks[1]["p"]:.4f}). '
-               f'Kenaikan R² setelah kedua interaksi masuk: {d:.4f}.')
+    kalimat = (f'Interaksi X×{nm["z1"]}: b={_angka_id(ks[0]["b"])} (p {_p_id(ks[0]["p"])}); '
+               f'X×{nm["z2"]}: b={_angka_id(ks[1]["b"])} (p {_p_id(ks[1]["p"])}). '
+               f'Kenaikan R² setelah kedua interaksi masuk: {_angka_id(d, 4)}.')
     return jenis, kalimat
 
 
@@ -987,9 +1044,9 @@ def _simpul_jalur_a(p, h, nm):
     jenis = (f'{nm["z"]} memoderasi jalur X→M ({arah})'
              if sig else f'{nm["z"]} tidak memoderasi jalur X→M')
     d = next(e['delta_r2'] for e in h['persamaan'] if e['target'] == 'M')
-    kon = '; '.join(f"{c['nama']}: {c['b']:.3f}" for c in h['kondisional'])
-    kalimat = (f'Interaksi X×{nm["z"]} → {nm["m"]}: b={k["b"]:.3f} '
-               f'(p={k["p"]:.4f}, ΔR²={d:.4f}). '
+    kon = '; '.join(f"{c['nama']}: {_angka_id(c['b'])}" for c in h['kondisional'])
+    kalimat = (f'Interaksi X×{nm["z"]} → {nm["m"]}: b={_angka_id(k["b"])} '
+               f'(p {_p_id(k["p"])}, ΔR²={_angka_id(d, 4)}). '
                f'Pengaruh tak langsung X→{nm["m"]}→{nm["y"]} '
                f'pada tiga tingkat {nm["z"]} — {kon}.')
     return jenis, kalimat
@@ -1003,9 +1060,9 @@ def _simpul_jalur_b(p, h, nm):
     jenis = (f'{nm["z"]} memoderasi jalur M→Y ({arah})'
              if sig else f'{nm["z"]} tidak memoderasi jalur M→Y')
     d = next(e['delta_r2'] for e in h['persamaan'] if e['target'] == 'Y')
-    kon = '; '.join(f"{c['nama']}: {c['b']:.3f}" for c in h['kondisional'])
-    kalimat = (f'Interaksi {nm["m"]}×{nm["z"]} → {nm["y"]}: b={k["b"]:.3f} '
-               f'(p={k["p"]:.4f}, ΔR²={d:.4f}). '
+    kon = '; '.join(f"{c['nama']}: {_angka_id(c['b'])}" for c in h['kondisional'])
+    kalimat = (f'Interaksi {nm["m"]}×{nm["z"]} → {nm["y"]}: b={_angka_id(k["b"])} '
+               f'(p {_p_id(k["p"])}, ΔR²={_angka_id(d, 4)}). '
                f'Pengaruh tak langsung pada tiga tingkat {nm["z"]} — {kon}.')
     return jenis, kalimat
 
@@ -1024,9 +1081,9 @@ def _simpul_keduanya(p, h, nm):
         jenis = f'{nm["z"]} hanya memoderasi jalur M→Y'
     else:
         jenis = f'{nm["z"]} tidak memoderasi jalur mana pun'
-    kalimat = (f'Jalur X→{nm["m"]}: interaksi b={ka["b"]:.3f} (p={ka["p"]:.4f}); '
-               f'jalur {nm["m"]}→{nm["y"]}: interaksi b={kb["b"]:.3f} '
-               f'(p={kb["p"]:.4f}).')
+    kalimat = (f'Jalur X→{nm["m"]}: interaksi b={_angka_id(ka["b"])} (p {_p_id(ka["p"])}); '
+               f'jalur {nm["m"]}→{nm["y"]}: interaksi b={_angka_id(kb["b"])} '
+               f'(p {_p_id(kb["p"])}).')
     return jenis, kalimat
 
 
@@ -1044,9 +1101,9 @@ def _simpul_3jalur(p, h, nm):
         jenis = f'hanya {nm["z2"]} yang memoderasi (jalur M→Y)'
     else:
         jenis = 'tidak ada yang memoderasi'
-    kalimat = (f'X×{nm["z1"]} → {nm["m"]}: b={ka["b"]:.3f} (p={ka["p"]:.4f}); '
-               f'{nm["m"]}×{nm["z2"]} → {nm["y"]}: b={kb["b"]:.3f} '
-               f'(p={kb["p"]:.4f}).')
+    kalimat = (f'X×{nm["z1"]} → {nm["m"]}: b={_angka_id(ka["b"])} (p {_p_id(ka["p"])}); '
+               f'{nm["m"]}×{nm["z2"]} → {nm["y"]}: b={_angka_id(kb["b"])} '
+               f'(p {_p_id(kb["p"])}).')
     return jenis, kalimat
 
 
@@ -1065,10 +1122,10 @@ def _simpul_gabungan(p, h, nm):
     else:
         jenis = 'tidak ada rentetan maupun moderasi'
     kalimat = (f'Pengaruh tak langsung X→{nm["m1"]}→{nm["m2"]}→{nm["y"]}: '
-               f'{t["b"]:.3f} [{t["lo"]:.3f}, {t["hi"]:.3f}] '
+               f'{_angka_id(t["b"])} [{_angka_id(t["lo"])}, {_angka_id(t["hi"])}] '
                f'{"(signifikan)" if t["signifikan"] else "(tidak signifikan)"}; '
-               f'interaksi {nm["m2"]}×{nm["z"]}: b={kb["b"]:.3f} '
-               f'(p={kb["p"]:.4f}).')
+               f'interaksi {nm["m2"]}×{nm["z"]}: b={_angka_id(kb["b"])} '
+               f'(p {_p_id(kb["p"])}).')
     return jenis, kalimat
 
 
@@ -1432,11 +1489,11 @@ def _per_x_umum(model, h, spec, p, kode_nama, df):
                 {'nama': f"{nm_x[xi]} → {nm_m1} → {nm_y}",
                  'b': j1.get('b'), 'lo': j1.get('lo'), 'hi': j1.get('hi'),
                  'signifikan': bool(j1.get('signifikan')),
-                 'ket': f"a1 × b1 = {a1.get('b') or 0:.4f} × {b1.get('b') or 0:.4f}"},
+                 'ket': f"a1 × b1 = {_angka_id(a1.get('b') or 0, 4)} × {_angka_id(b1.get('b') or 0, 4)}"},
                 {'nama': f"{nm_x[xi]} → {nm_m2} → {nm_y}",
                  'b': j2.get('b'), 'lo': j2.get('lo'), 'hi': j2.get('hi'),
                  'signifikan': bool(j2.get('signifikan')),
-                 'ket': f"a2 × b2 = {a2.get('b') or 0:.4f} × {b2.get('b') or 0:.4f}"},
+                 'ket': f"a2 × b2 = {_angka_id(a2.get('b') or 0, 4)} × {_angka_id(b2.get('b') or 0, 4)}"},
             ]
             s1, s2 = jalur[0]['signifikan'], jalur[1]['signifikan']
             cp_sig = _sig(cp.get('p'))
@@ -1451,11 +1508,11 @@ def _per_x_umum(model, h, spec, p, kode_nama, df):
                 jenis = 'tidak ada mediasi'
             total = (jalur[0]['b'] or 0) + (jalur[1]['b'] or 0)
             kalimat = (f"Pengaruh tak langsung via {nm_m1}: "
-                       f"{jalur[0]['b'] or 0:.3f} "
+                       f"{_angka_id(jalur[0]['b'] or 0)} "
                        f"({'signifikan' if s1 else 'tidak signifikan'}); "
-                       f"via {nm_m2}: {jalur[1]['b'] or 0:.3f} "
+                       f"via {nm_m2}: {_angka_id(jalur[1]['b'] or 0)} "
                        f"({'signifikan' if s2 else 'tidak signifikan'}). "
-                       f"Total tak langsung: {total:.3f}.")
+                       f"Total tak langsung: {_angka_id(total)}.")
             entri = {'x': xi, 'nama': nm_x[xi], 'c': c, 'a1': a1, 'a2': a2,
                      'b1': b1, 'b2': b2, 'cp': cp, 'jalur': jalur,
                      'tidak_langsung': {'b': total,
@@ -1517,12 +1574,12 @@ def _per_x_umum(model, h, spec, p, kode_nama, df):
                 {'nama': f"{nm_x[xi]} → {nm_m1} → {nm_y}",
                  'b': j1_b, 'lo': float(j1_lo), 'hi': float(j1_hi),
                  'signifikan': bool(j1_lo > 0 or j1_hi < 0),
-                 'ket': f"a1 × b1 = {a1.get('b') or 0:.4f} × {b1.get('b') or 0:.4f}"},
+                 'ket': f"a1 × b1 = {_angka_id(a1.get('b') or 0, 4)} × {_angka_id(b1.get('b') or 0, 4)}"},
                 {'nama': f"{nm_x[xi]} → {nm_m1} → {nm_m2} → {nm_y}",
                  'b': j2_b, 'lo': float(j2_lo), 'hi': float(j2_hi),
                  'signifikan': bool(j2_lo > 0 or j2_hi < 0),
-                 'ket': (f"a1 × d × b2 = {a1.get('b') or 0:.4f} × "
-                         f"{d.get('b') or 0:.4f} × {b2.get('b') or 0:.4f}")},
+                 'ket': (f"a1 × d × b2 = {_angka_id(a1.get('b') or 0, 4)} × "
+                         f"{_angka_id(d.get('b') or 0, 4)} × {_angka_id(b2.get('b') or 0, 4)}")},
             ]
             s1, s2 = jalur[0]['signifikan'], jalur[1]['signifikan']
             sig = s1 or s2
@@ -1544,7 +1601,7 @@ def _per_x_umum(model, h, spec, p, kode_nama, df):
                 kalimat = (f"Pengaruh {nm_x[xi]} terhadap {nm_y} SEBAGIAN "
                            f"lewat rantai {nm_m1} → {nm_m2}; pengaruh "
                            f"langsung masih ada tapi lebih kecil "
-                           f"({cp_b:.3f} < {c_b:.3f}).")
+                           f"({_angka_id(cp_b)} < {_angka_id(c_b)}).")
             total = (jalur[0]['b'] or 0) + (jalur[1]['b'] or 0)
             entri = {'x': xi, 'nama': nm_x[xi], 'c': c, 'a1': a1, 'd': d,
                      'b1': b1, 'b2': b2, 'cp': cp, 'jalur': jalur,
@@ -1842,6 +1899,9 @@ def buat_data_jalur(model: str, n: int, params: dict, nama: dict,
                             diminta, nama_lb)
     if not hasil.get('boleh'):
         raise ValueError(hasil.get('sebab', 'Analisis jalur gagal.'))
+    # Kalimat/ket tampil dirapikan ke koma Indonesia (30Nov26): kalimat
+    # dari kaitan.py yang terkunci ikut dirapikan di sini, bukan di sana.
+    _rapikan_kalimat_hasil(hasil)
 
     # ── siapkan struktur unduhan (format SAMA seperti buat_data()) ──
     # Kolom SUKU INTERAKSI (mis. 'XxZ') TIDAK ikut diunduh — mahasiswa
