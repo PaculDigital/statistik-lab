@@ -1676,6 +1676,9 @@ function tampilkanHasil(d) {
     <\/div>
   <\/div>`;
 
+  // (30Nov26, Tugas 2) Interpretasi deterministik — di bawah kartu hasil.
+  kotak.innerHTML += kartuInterpretasiKlasik(d);
+
   // FIX 9Nov26: Tampilkan info addon (mode penelitian)
   kotak.innerHTML += _renderAddonInfo(d);
 
@@ -2101,6 +2104,272 @@ function fmtB(v, d) {
   const n = Number(v);
   return (v === null || v === undefined || isNaN(n)) ? '—' : n.toFixed(d || 3);
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   INTERPRETASI DETERMINISTIK (30Nov26, Tugas 2), NOL panggilan AI.
+   Satu kalimat per hipotesis/koefisien + satu paragraf simpulan, di bawah
+   kartu hasil Buat Data (mediasi Tunggal/Paralel/Berjenjang + regresi
+   klasik). Semua angka HANYA dari payload hasil terukur (β terbaca, t,
+   p, CI, R²), tidak pernah dari target/diminta. Kalimat baku dan sama
+   untuk angka yang sama.
+   Vonis: jalur langsung/a/b/d diterima bila p < 0,05; jalur tak langsung
+   diterima bila selang bootstrap 95% tidak melewati nol. Yang tidak
+   signifikan ditulis "tidak terbukti berpengaruh signifikan" (BUKAN
+   "tidak berpengaruh"); β negatif = "berpengaruh negatif"; tidak ada
+   klaim sebab-akibat melebihi "berpengaruh".
+   ═══════════════════════════════════════════════════════════════════════ */
+function _sigP(p) {
+  // p < 0,05 = signifikan. p yang tidak ada = tidak bisa dinilai,
+  // perlakukan sebagai tidak signifikan (jangan klaim diterima).
+  const n = Number(p);
+  return isFinite(n) && n < 0.05;
+}
+function _gabungDan(arr) {
+  // ['H1', 'H2', 'H3'] -> 'H1, H2, dan H3'
+  const a = (arr || []).filter(Boolean);
+  if (a.length === 0) return '';
+  if (a.length === 1) return a[0];
+  return a.slice(0, -1).join(', ') + ' dan ' + a[a.length - 1];
+}
+function _arahBeta(beta, signifikan) {
+  // Frasa pengaruh untuk satu koefisien terukur.
+  if (!signifikan) return 'tidak terbukti berpengaruh signifikan';
+  if (beta > 0) return 'berpengaruh positif';
+  if (beta < 0) return 'berpengaruh negatif';
+  return 'tidak berpengaruh';
+}
+function _kalimatUji(e) {
+  // Satu kalimat baku untuk satu entri uji terukur.
+  // e: {h, peran, jenis, dari, ke, lewat, rantai, rumus, beta, p, lo, hi,
+  //     signifikan}
+  const vonis = e.signifikan ? 'diterima' : 'ditolak';
+  const labelJalur = e.jenis === 'tidak'
+    ? `jalur tak langsung ${e.dari} → ${e.lewat} → ${e.ke}`
+    : (e.peran === 'langsung'
+        ? `jalur langsung ${e.dari} → ${e.ke}`
+        : `jalur ${e.peran} ${e.dari} → ${e.ke}`);
+  if (e.jenis === 'tidak') {
+    const lewat = e.rantai ? `Rantai ${e.lewat}` : e.lewat;
+    const kata = e.signifikan ? 'memediasi' : 'tidak terbukti memediasi';
+    return `H${e.h} (${labelJalur}): ${e.rumus} = ${fmtB(e.beta)}, ` +
+      `selang kepercayaan 95% [${fmtB(e.lo)}, ${fmtB(e.hi)}] (${vonis}). ` +
+      `${lewat} ${kata} pengaruh ${e.dari} terhadap ${e.ke}.`;
+  }
+  const arah = _arahBeta(e.beta, e.signifikan);
+  return `H${e.h} (${labelJalur}): β = ${fmtB(e.beta)}, p = ${fmtB(e.p, 4)} ` +
+    `(${vonis}). ${e.dari} ${arah} terhadap ${e.ke}.`;
+}
+function nomorH(model, nX, kunci) {
+  // Nomor H (angka saja) dari satu kunci jalur — null bila jalurnya
+  // tidak ada. hJalur mengembalikan OBJEK entri, bukan angka.
+  const j = hJalur(model, nX, kunci);
+  return j ? j.h : null;
+}
+function daftarUjiJalur(d) {
+  // Daftar hipotesis TERUKUR untuk Interpretasi, satu sumber, dibangun
+  // dari payload hasil (β terbaca, p, CI). Urutan keluar = urutan H.
+  // Entri: {h, peran, jenis, dari, ke, lewat, rantai, rumus, beta, p,
+  //         lo, hi, signifikan}
+  const h = d.hasil || {}, nm = d.nama || {};
+  const model = d.model || 'mediasi';
+  const entri = [];
+  const tambah = (e) => {
+    if (!e || !Number.isFinite(Number(e.beta)) || !Number.isFinite(Number(e.h))) return;
+    e.beta = Number(e.beta);
+    entri.push(e);
+  };
+  const langsung = (koef, peran) => {
+    // koef {b, t, p} dari server -> entri jalur langsung.
+    if (!koef) return null;
+    return {peran, jenis: 'langsung', beta: koef.b, p: koef.p,
+            signifikan: _sigP(koef.p)};
+  };
+  if (model === 'mediasi') {
+    // Mediasi Tunggal 1X atau X jamak, dari per_x (rotasi), atau dari
+    // h langsung bila 1X. Jalur c (total) BUKAN hipotesis, tidak masuk.
+    const perX = (h.per_x && h.per_x.length) ? h.per_x : null;
+    const nX = perX ? perX.length : 1;
+    const M = nm.m || 'M', Y = nm.y || 'Y';
+    const kartu = perX || [{nama: nm.x || 'X', c: h.c, a: h.a, b: h.b,
+                            cp: h.cp, tidak_langsung: h.tidak_langsung}];
+    kartu.forEach((px, idx) => {
+      const i = idx + 1, X = px.nama || px.x || 'X';
+      const eL = langsung(px.cp, 'langsung');
+      if (eL) { eL.h = nomorH('mediasi', nX, 'langsung' + i); eL.dari = X; eL.ke = Y; tambah(eL); }
+      const eA = langsung(px.a, 'a');
+      if (eA) { eA.h = nomorH('mediasi', nX, 'a' + i); eA.dari = X; eA.ke = M; tambah(eA); }
+    });
+    const b0 = perX ? perX[0].b : h.b;
+    const eB = langsung(b0, 'b');
+    if (eB) { eB.h = nomorH('mediasi', nX, 'b'); eB.dari = M; eB.ke = Y; tambah(eB); }
+    kartu.forEach((px, idx) => {
+      const i = idx + 1, X = px.nama || px.x || 'X';
+      const tl = px.tidak_langsung || {};
+      tambah({h: nomorH('mediasi', nX, 'ind' + i), peran: 'ind',
+              jenis: 'tidak', dari: X, lewat: M, ke: Y, rantai: false,
+              rumus: 'a×b', beta: tl.b, lo: tl.lo, hi: tl.hi,
+              signifikan: !!tl.signifikan});
+    });
+  } else if (model === 'mediasi-berjenjang' && !(h.per_x && h.per_x.length)) {
+    // Berjenjang 1X, dari kunci tunggal h (a, d, b1, b, cp, jalur).
+    // h.tidak_langsung TIDAK dipakai: lo/hi-nya null (jumlah dua jalur).
+    const X = nm.x || 'X', M1 = nm.m1 || 'M1', M2 = nm.m2 || 'M2', Y = nm.y || 'Y';
+    const H = (k) => nomorH('mediasi-berjenjang', 1, k);
+    const pasang = (koef, peran, kunci, dari, ke) => {
+      const e = langsung(koef, peran);
+      if (!e) return;
+      e.h = H(kunci); e.dari = dari; e.ke = ke; tambah(e);
+    };
+    pasang(h.cp, 'langsung', 'langsung1', X, Y);
+    pasang(h.a, 'a1', 'a1_1', X, M1);
+    pasang(h.d, 'd', 'd', M1, M2);
+    pasang(h.b1, 'b1', 'b1', M1, Y);
+    pasang(h.b, 'b2', 'b2', M2, Y);
+    (h.jalur || []).forEach((j, idx) => {
+      const kunci = kunciHTakLangsung('mediasi-berjenjang', 1, idx);
+      tambah({h: H(kunci), peran: 'ind', jenis: 'tidak', dari: X,
+              lewat: idx === 0 ? M1 : (M1 + ' → ' + M2), ke: Y,
+              rantai: idx === 1, rumus: idx === 0 ? 'a×b' : 'a×d×b',
+              beta: j.b, lo: j.lo, hi: j.hi, signifikan: !!j.signifikan});
+    });
+  } else if (model === 'mediasi-paralel' || model === 'mediasi-berjenjang' || model === 'mediasi-campuran') {
+    // Paralel / berjenjang X jamak / campuran, dari persamaan gabungan
+    // (koefisien parsial, angka yang SAMA dengan tabel di halaman) +
+    // tak_langsung. Bocoran X di M2 (kunci null) dilewati: bukan hipotesis.
+    const nX = Math.max(1, (d.kode_x || []).filter(c => /^X\d*$/.test(c)).length || 1);
+    const peranKoef = (target, pred) => {
+      if (target === 'Y') {
+        if (/^X\d*$/.test(pred)) return 'langsung';
+        if (pred === 'M1') return 'b1';
+        if (pred === 'M2') return 'b2';
+      }
+      if (target === 'M1') return 'a1';
+      if (target === 'M2') {
+        if (pred === 'M1') return 'd';
+        if (/^X\d*$/.test(pred)) return 'a2';
+      }
+      return null;
+    };
+    (h.persamaan || []).forEach(eq => {
+      (eq.koef || []).forEach(k => {
+        if (k.interaksi) return;
+        const kunci = kunciHDariKoef(model, eq.target, k.nama);
+        if (!kunci) return;
+        const peran = peranKoef(eq.target, k.nama);
+        if (!peran) return;
+        const e = langsung(k, peran);
+        if (!e) return;
+        e.h = nomorH(model, nX, kunci);
+        e.dari = k.nama_panjang || k.nama;
+        e.ke = eq.nama_target || eq.target;
+        tambah(e);
+      });
+    });
+    (h.tak_langsung || []).forEach((t, idx) => {
+      const kunci = kunciHTakLangsung(model, nX, idx);
+      const bagian = String(t.nama || '').split('→').map(s => s.trim()).filter(Boolean);
+      if (bagian.length < 3) return;
+      const rantai = bagian.length > 3;
+      tambah({h: nomorH(model, nX, kunci), peran: 'ind', jenis: 'tidak',
+              dari: bagian[0], lewat: bagian.slice(1, -1).join(' → '),
+              ke: bagian[bagian.length - 1], rantai,
+              rumus: rantai ? 'a×d×b' : 'a×b',
+              beta: t.b, lo: t.lo, hi: t.hi, signifikan: !!t.signifikan});
+    });
+  }
+  entri.sort((a, b) => a.h - b.h);
+  return entri;
+}
+function kartuInterpretasiJalur(d) {
+  // Kartu "Interpretasi" untuk hasil jalur mediasi, di bawah kartu hasil.
+  const h = d.hasil || {};
+  const entri = daftarUjiJalur(d);
+  if (!entri.length) return '';
+  const kalimat = entri.map(e => `<li>${_kalimatUji(e)}<\/li>`).join('');
+  const diterima = entri.filter(e => e.signifikan).map(e => 'H' + e.h);
+  const ditolak = entri.filter(e => !e.signifikan).map(e => 'H' + e.h);
+  let simpulan = 'Simpulan: ';
+  if (!ditolak.length) simpulan += `semua ${entri.length} hipotesis diterima.`;
+  else if (!diterima.length) simpulan += `semua ${entri.length} hipotesis ditolak.`;
+  else simpulan += `${_gabungDan(diterima)} diterima; ${_gabungDan(ditolak)} ditolak.`;
+  // Jenis mediasi: per X bila X jamak, satu jenis bila 1X.
+  const perX = (h.per_x && h.per_x.length) ? h.per_x : null;
+  if (perX) {
+    simpulan += ' ' + perX.map(px =>
+      `Untuk ${px.nama || px.x || 'X'}, jenis mediasinya ${px.jenis || 'tidak diketahui'}`).join('; ') + '.';
+  } else if (h.jenis) {
+    simpulan += ` Jenis mediasi: ${h.jenis}.`;
+  }
+  // R² persamaan Y bila ada di payload (umum: paralel/berjenjang/campuran).
+  const eqY = (h.persamaan || []).find(eq => eq.target === 'Y');
+  const r2kal = (eqY && Number.isFinite(Number(eqY.r2)))
+    ? `<p style="margin:8px 0 0">Persamaan ${aman(eqY.nama_target || 'Y')} menjelaskan ` +
+      `${(Number(eqY.r2) * 100).toFixed(1)}% varians ${aman(eqY.nama_target || 'Y')} ` +
+      `(R² = ${fmtB(eqY.r2)}).<\/p>` : '';
+  return `<div class="kartu interpretasi">
+    <span class="eyebrow">Interpretasi<\/span>
+    <p class="samar" style="margin:6px 0 8px">Kalimat di bawah ini dibaca
+    langsung dari angka tabel di atas (β terbaca, p, dan selang kepercayaan
+    bootstrap). Tidak ada tafsiran tambahan di luar angka itu.<\/p>
+    <ol style="margin:0 0 8px;padding-left:20px;line-height:1.65">
+      ${kalimat}
+    <\/ol>
+    ${r2kal}
+    <p style="margin:8px 0 0"><strong>${simpulan}<\/strong><\/p>
+  <\/div>`;
+}
+function kartuInterpretasiKlasik(d) {
+  // Kartu "Interpretasi" untuk regresi klasik, satu kalimat per X dari
+  // tabel yang DITAMPILKAN (bersama untuk berganda/berantai/keduanya,
+  // terpisah untuk sederhana) + R² + uji F bila ANOVa-nya tampil.
+  const nX = (d.nama_x || []).length;
+  const blok = (d.cara === 'sederhana')
+    ? (d.terpisah || [])
+    : ((d.bersama && d.bersama.length) ? d.bersama : (d.terpisah || []));
+  if (!blok.length) return '';
+  const Y = 'Y';
+  const kalimat = blok.map(j => {
+    const beta = Number(j.terbaca), sig = _sigP(j.p);
+    const arah = _arahBeta(beta, sig);
+    return `<li>${aman(j.nama || 'X')} → ${Y}: β = ${fmtB(beta)}, ` +
+      `p = ${fmtB(j.p, 4)} (${sig ? 'signifikan' : 'tidak signifikan'}). ` +
+      `${aman(j.nama || 'X')} ${arah} terhadap ${Y}.<\/li>`;
+  }).join('');
+  const r2 = Number(d.r2);
+  const r2kal = Number.isFinite(r2)
+    ? `<p style="margin:8px 0 0">Model menjelaskan ${(r2 * 100).toFixed(1)}% ` +
+      `varians ${Y} (R² = ${fmtB(r2)}).<\/p>` : '';
+  // Uji F (simultan) dari tabel ANOVA bila bisa dihitung dan memang
+  // tampil di halaman (bukan untuk sederhana X jamak: ANOVA-nya per X).
+  let fkal = '';
+  const tampilF = d.cara !== 'sederhana' || nX === 1;
+  const barisF = ((d.f || {}).tabel || []).find(b => b.sumber === 'Regresi');
+  if (tampilF && d.f && d.f.bisa && barisF) {
+    const sigF = _sigP(barisF.p);
+    fkal = `<p style="margin:8px 0 0">Secara bersama-sama, semua X ` +
+      `${sigF ? 'berpengaruh signifikan' : 'tidak terbukti berpengaruh signifikan'} ` +
+      `terhadap ${Y} (uji F = ${fmtB(barisF.F)}, p = ${fmtB(barisF.p, 4)}).<\/p>`;
+  }
+  const sigNama = blok.filter(j => _sigP(j.p)).map(j => j.nama || 'X');
+  const takNama = blok.filter(j => !_sigP(j.p)).map(j => j.nama || 'X');
+  let simpulan = 'Simpulan: ';
+  if (!takNama.length) simpulan += `semua X (${_gabungDan(sigNama)}) berpengaruh signifikan terhadap ${Y}.`;
+  else if (!sigNama.length) simpulan += `tidak satu pun X terbukti berpengaruh signifikan terhadap ${Y}.`;
+  else simpulan += `${_gabungDan(sigNama)} berpengaruh signifikan terhadap ${Y}; ${_gabungDan(takNama)} tidak terbukti berpengaruh signifikan.`;
+  return `<div class="kartu interpretasi">
+    <span class="eyebrow">Interpretasi<\/span>
+    <p class="samar" style="margin:6px 0 8px">Kalimat di bawah ini dibaca
+    langsung dari angka tabel di atas (β terbaca dan p). Tidak ada tafsiran
+    tambahan di luar angka itu.<\/p>
+    <ol style="margin:0 0 8px;padding-left:20px;line-height:1.65">
+      ${kalimat}
+    <\/ol>
+    ${r2kal}
+    ${fkal}
+    <p style="margin:8px 0 0"><strong>${simpulan}<\/strong><\/p>
+  <\/div>`;
+}
+
 
 function _nilaiJalur(kunci, baku) {
   const v = JALUR_NILAI[kunci];
@@ -2666,7 +2935,7 @@ function gambarHasilMediasi(d) {
     ${blokUnduhJalur(d)}
   <\/div>`;
   const perX = (h.per_x && h.per_x.length) ? h.per_x : null;
-  if (!perX) return s;
+  if (!perX) return s + kartuInterpretasiJalur(d);
   // (30Nov26) X jamak: satu blok lengkap per X (a, c′, tak langsung,
   // jenis, kalimat). Kartu X1 di atas sudah tercakup di blok X1 — yang
   // tersisa hanya kartu galat + unduhan.
@@ -2686,7 +2955,7 @@ function gambarHasilMediasi(d) {
       inilah yang membuat kamu tahu target sebelum mengolah.<\/div>
     <\/div>
     ${blokUnduhJalur(d)}
-  <\/div>`;
+  <\/div>` + kartuInterpretasiJalur(d);
 }
 
 function gambarHasilModerasi(d) {
@@ -3214,7 +3483,7 @@ function gambarHasilBerjenjang(d) {
     <\/div>
     ${blokUnduhJalur(d)}
   <\/div>`;
-  return s;
+  return s + kartuInterpretasiJalur(d);
 }
 
 function gambarHasilUmum(d) {
@@ -3315,7 +3584,10 @@ function gambarHasilUmum(d) {
     <\/div>
     ${blokUnduhJalur(d)}
   <\/div>`;
-  return s;
+  // Interpretasi hanya untuk model mediasi (paralel/berjenjang/campuran);
+  // moderasi/gabungan yang ikut lewat gambarHasilUmum tidak punya H.
+  const modelMediasi = d.model === 'mediasi-paralel' || d.model === 'mediasi-berjenjang' || d.model === 'mediasi-campuran';
+  return s + (modelMediasi ? kartuInterpretasiJalur(d) : '');
 }
 
 function gambarHasilManova(r) {
