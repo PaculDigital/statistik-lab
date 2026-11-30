@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import io
 import math
+import os
+import tempfile
 import time
 from typing import Any
 
@@ -68,7 +70,21 @@ def baca_berkas(nama: str, isi: bytes) -> tuple[pd.DataFrame, dict[str, Any]]:
             df = pd.read_excel(io.BytesIO(isi), engine='openpyxl')
         elif ext == 'sav':
             import pyreadstat
-            df, meta = pyreadstat.read_sav(io.BytesIO(isi))
+            # FIX 30Nov26: pyreadstat.read_sav TIDAK menerima BytesIO
+            # (TypeError: expected str, bytes or os.PathLike, not BytesIO) —
+            # semua unggahan .sav gagal dibaca. Tulis dulu ke berkas
+            # sementara, baca lewat path, lalu hapus.
+            _f = tempfile.NamedTemporaryFile(
+                suffix='.sav', delete=False)
+            try:
+                _f.write(isi)
+                _f.close()
+                df, meta = pyreadstat.read_sav(_f.name)
+            finally:
+                try:
+                    os.unlink(_f.name)
+                except OSError:
+                    pass
             # label nilai (mis. 1 = Sangat Tidak Setuju) — dipakai untuk
             # menjelaskan hasil dengan bahasa user, bukan angka mesin.
             ket['label_nilai'] = dict(meta.variable_value_labels or {})
