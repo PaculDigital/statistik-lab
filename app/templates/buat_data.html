@@ -2425,12 +2425,30 @@ function kartuInterpretasiJalur(d) {
   } else if (h.jenis) {
     simpulan += ` Jenis mediasi: ${h.jenis}.`;
   }
+  // Uji F simultan + R² TIAP persamaan (1Des26, langkah 4): satu baris
+  // per persamaan (M/M1/M2, Y), F dari server (uji_f, cara ANOVA SPSS).
+  // Bila payload lama tanpa uji_f, jatuh ke baris R²-Y lama di bawah.
+  const blokF = (h.persamaan || []).map(eq => {
+    const uf = eq.uji_f || {};
+    if (!Number.isFinite(Number(eq.r2))
+        || !uf.bisa || !Number.isFinite(Number(uf.f))) return '';
+    const sig = _sigP(uf.p);
+    const pred = eq.nama_pred || [];
+    const siapa = pred.length > 1
+      ? `${_gabungDan(pred)} bersama-sama`
+      : (pred[0] || '');
+    return `<p style="margin:8px 0 0">Uji F simultan, persamaan ` +
+      `${aman(eq.nama_target || eq.target)}${siapa ? ` (${siapa})` : ''}: ` +
+      `R² = ${fmtKoma(eq.r2)}; F = ${fmtKoma(uf.f)}, ${fmtP(uf.p)} ` +
+      `${sig ? '(p < 0,05)' : '(p ≥ 0,05)'}, ` +
+      `maka H0 ${sig ? 'ditolak dan Ha diterima' : 'diterima dan Ha ditolak'}.<\/p>`;
+  }).join('');
   // R² persamaan Y bila ada di payload (umum: paralel/berjenjang/campuran).
   const eqY = (h.persamaan || []).find(eq => eq.target === 'Y');
-  const r2kal = (eqY && Number.isFinite(Number(eqY.r2)))
+  const r2kal = blokF || ((eqY && Number.isFinite(Number(eqY.r2)))
     ? `<p style="margin:8px 0 0">Persamaan ${aman(eqY.nama_target || 'Y')} menjelaskan ` +
       `${fmtKoma(Number(eqY.r2) * 100, 1)}% varians ${aman(eqY.nama_target || 'Y')} ` +
-      `(R² = ${fmtKoma(eqY.r2)}).<\/p>` : '';
+      `(R² = ${fmtKoma(eqY.r2)}).<\/p>` : '');
   return `<div class="kartu interpretasi">
     <span class="eyebrow">Interpretasi<\/span>
     <p class="samar" style="margin:6px 0 8px">Kalimat di bawah ini dibaca
