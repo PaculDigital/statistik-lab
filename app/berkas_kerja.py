@@ -69,6 +69,26 @@ def _angka_id(v, d=3):
     return f'{n:.{d}f}'.replace('.', ',')
 
 
+def _vonis_r2(r2):
+    """Vonis kekuatan R², ambang Chin (1998) untuk PLS-SEM (1Des26,
+    langkah 5). Satu tempat saja, supaya mudah diganti (mis. ambang
+    Hair 0,25/0,50/0,75) bila Boss minta. Dipakai di kalimat/ket
+    siap-tampil saja; payload JSON tetap angka biasa. R² hilang/
+    tidak berhingga/negatif -> '' (tanpa vonis).
+    """
+    try:
+        n = float(r2)
+    except (TypeError, ValueError):
+        return ''
+    if n != n or n < 0:
+        return ''
+    if n < 0.33:
+        return 'lemah'
+    if n < 0.67:
+        return 'sedang'
+    return 'kuat'
+
+
 def _p_id(p):
     """Nilai p tampil beserta pembandingnya: '< 0,001' atau '= 0,0001'.
 
@@ -203,6 +223,7 @@ def uji_f(X, y) -> dict:
          'F': None, 'p': None},
     ]
 
+    v_r2 = _vonis_r2(r2)
     return {'bisa': True, 'n': int(n), 'k': int(k),
             'ss_regresi': ssr, 'ss_residu': sse, 'ss_total': sst,
             'df_regresi': df_reg, 'df_residu': df_res, 'df_total': df_tot,
@@ -212,7 +233,8 @@ def uji_f(X, y) -> dict:
             # kalimat siap-pakai untuk mahasiswa — HANGAT, tidak menakutkan
             'kalimat': (
                 f'Secara bersama-sama, {k} variabel ini {"berpengaruh" if p < 0.05 else "tidak berpengaruh"} '
-                f'terhadap Y (F={_angka_id(F)}; p {_p_id(p)}; R²={_angka_id(r2)}).'),
+                f'terhadap Y (F={_angka_id(F)}; p {_p_id(p)}; R²={_angka_id(r2)}).'
+                + (f' Kekuatan R² {v_r2} (menurut Chin, 1998).' if v_r2 else '')),
             'tabel': tabel}
 
 

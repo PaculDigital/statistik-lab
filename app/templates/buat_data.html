@@ -2219,6 +2219,19 @@ function fmtNilaiP(p) {
   return fmtKoma(n, 4);
 }
 
+// Vonis kekuatan R², ambang Chin (1998) untuk PLS-SEM (1Des26, langkah 5):
+// R² < 0,33 lemah; 0,33 ≤ R² < 0,67 sedang; R² ≥ 0,67 kuat. Ambang di
+// SATU tempat ini saja, supaya mudah diganti (mis. ambang Hair
+// 0,25/0,50/0,75) bila Boss minta. R² hilang/tidak berhingga/negatif
+// -> '' (kalimat kembali seperti semula, tanpa vonis kosong).
+function vonisR2(r2) {
+  const n = Number(r2);
+  if (!Number.isFinite(n) || n < 0) return '';
+  if (n < 0.33) return 'lemah';
+  if (n < 0.67) return 'sedang';
+  return 'kuat';
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
    INTERPRETASI DETERMINISTIK (30Nov26, Tugas 2), NOL panggilan AI.
    Satu kalimat per hipotesis/koefisien + satu paragraf simpulan, di bawah
@@ -2437,18 +2450,21 @@ function kartuInterpretasiJalur(d) {
     const siapa = pred.length > 1
       ? `${_gabungDan(pred)} bersama-sama`
       : (pred[0] || '');
+    const vR2 = vonisR2(eq.r2);
     return `<p style="margin:8px 0 0">Uji F simultan, persamaan ` +
       `${aman(eq.nama_target || eq.target)}${siapa ? ` (${siapa})` : ''}: ` +
-      `R² = ${fmtKoma(eq.r2)}; F = ${fmtKoma(uf.f)}, ${fmtP(uf.p)} ` +
+      `R² = ${fmtKoma(eq.r2)}${vR2 ? `; kekuatan ${vR2} (menurut Chin, 1998)` : ''}. ` +
+      `F = ${fmtKoma(uf.f)}, ${fmtP(uf.p)} ` +
       `${sig ? '(p < 0,05)' : '(p ≥ 0,05)'}, ` +
       `maka H0 ${sig ? 'ditolak dan Ha diterima' : 'diterima dan Ha ditolak'}.<\/p>`;
   }).join('');
   // R² persamaan Y bila ada di payload (umum: paralel/berjenjang/campuran).
   const eqY = (h.persamaan || []).find(eq => eq.target === 'Y');
+  const vR2Y = eqY ? vonisR2(eqY.r2) : '';
   const r2kal = blokF || ((eqY && Number.isFinite(Number(eqY.r2)))
     ? `<p style="margin:8px 0 0">Persamaan ${aman(eqY.nama_target || 'Y')} menjelaskan ` +
       `${fmtKoma(Number(eqY.r2) * 100, 1)}% varians ${aman(eqY.nama_target || 'Y')} ` +
-      `(R² = ${fmtKoma(eqY.r2)}).<\/p>` : '');
+      `(R² = ${fmtKoma(eqY.r2)}${vR2Y ? `, kekuatan ${vR2Y} (menurut Chin, 1998)` : ''}).<\/p>` : '');
   return `<div class="kartu interpretasi">
     <span class="eyebrow">Interpretasi<\/span>
     <p class="samar" style="margin:6px 0 8px">Kalimat di bawah ini dibaca
@@ -2483,9 +2499,10 @@ function kartuInterpretasiKlasik(d) {
       `Artinya, ${aman(j.nama || 'X')} ${arah} terhadap ${Y}.<\/li>`;
   }).join('');
   const r2 = Number(d.r2);
+  const vR2 = vonisR2(r2);
   const r2kal = Number.isFinite(r2)
     ? `<p style="margin:8px 0 0">Model menjelaskan ${fmtKoma(r2 * 100, 1)}% ` +
-      `varians ${Y} (R² = ${fmtKoma(r2)}).<\/p>` : '';
+      `varians ${Y} (R² = ${fmtKoma(r2)}${vR2 ? `, kekuatan ${vR2} (menurut Chin, 1998)` : ''}).<\/p>` : '';
   // Uji F (simultan) dari tabel ANOVA bila bisa dihitung dan memang
   // tampil di halaman (bukan untuk sederhana X jamak: ANOVA-nya per X).
   let fkal = '';
