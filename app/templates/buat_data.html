@@ -1064,13 +1064,20 @@ function segarkan() {
       `makin kecil β yang bisa signifikan; makin banyak prediktor, ambangnya naik sedikit.`;
   }
 
+  // (13Des26) Pita + kelayakan diselaraskan dengan pagar server
+  // (kelayakan.py): server menolak R² diminta (β'Rβ, korelasi antar-X
+  // 0,2) di atas 0,85 dan memberi perhatian di atas 0,65. Prediksi UI
+  // r2 = 0,95 x β'Rβ, jadi ambang pita ikut dikali 0,95. Dulu UI
+  // bilang "bisa dibuat" sampai r2 0,95 padahal server menolak di
+  // atas 0,85, lalu error generik menyembunyikan sebabnya (Boss).
+  const r2Server = totalKuadrat + 0.4 * jumlahPasang;
   const pita = el('r2-pita'), pesan = el('r2-pesan');
-  if (r2 > 0.90) {
+  if (r2 > 0.95 * 0.85) {
     pita.className = 'pita pita-merah'; pita.textContent = 'Terlalu tinggi';
-    pesan.textContent = 'R² di atas 0,90 pada data kuesioner sangat jarang. Kecilkan beberapa koefisien.';
-  } else if (r2 >= 0.60) {
-    pita.className = 'pita pita-hijau'; pita.textContent = 'Tinggi';
-    pesan.textContent = 'Model yang kuat. Tetap masuk akal, tapi periksa apakah beberapa X sebenarnya mengukur hal yang sama.';
+    pesan.textContent = 'R² sebesar ini hampir mustahil di data kuesioner dan tidak bisa dibuat mesin. Kecilkan beberapa koefisien.';
+  } else if (r2 >= 0.95 * 0.65) {
+    pita.className = 'pita pita-amber'; pita.textContent = 'Tinggi';
+    pesan.textContent = 'Di atas batas wajar 0,65: mungkin, tapi jarang di penelitian sosial. Tetap bisa dibuat, periksa apakah beberapa X sebenarnya mengukur hal yang sama.';
   } else if (r2 >= 0.22) {
     pita.className = 'pita pita-hijau'; pita.textContent = 'Wajar';
     pesan.textContent = 'Daerah paling wajar untuk penelitian sosial. Ini yang biasanya lolos di penguji.';
@@ -1082,35 +1089,27 @@ function segarkan() {
     pesan.textContent = 'Hampir tidak menjelaskan apa pun. Naikkan beberapa koefisien.';
   }
 
-  // R² tidak boleh > 1
+  // Pagar sama dengan server (13Des26, lihat r2Server di atas):
+  // di atas 0,85 server menolak, jadi UI memblokir di sini juga
+  // dengan sebab yang jelas, bukan membiarkan klik lalu error.
   const isi = el('catatan-isi'), kotak = el('catatan-kelayakan');
-  // Batas wajar: dengan banyak prediktor, total β yang terlalu besar membuat
-  // koefisien mentok (tidak bisa dinaikkan lagi) → hasil tidak lagi persis.
-  // 0,55 dipilih dari pengukuran: Σβ² = 0,55 → R² > 0,70 (terlalu bersih).
-  // FIX 9Nov26: batas dinamis — makin banyak variabel, makin besar Σβ² yang wajar
-  // karena tiap β menyumbang sedikit. Rumus: 0.55 + 0.12*(k-1), maks 0.85.
-  const batasBerat = Math.min(0.55 + 0.12 * (JUMLAH_X - 1), 0.85);
-  // totalKuadrat di atas SUDAH = Σβ² mentah — dipakai langsung.
-
-  if (r2 > 0.95) {
+  if (r2Server > 0.85) {
     kotak.className = 'catatan merah renggang';
     isi.innerHTML = '<strong>Setelan ini tidak bisa dibuat.<\/strong> ' +
-      'Jumlah kuadrat koefisienmu terlalu besar — R² tidak boleh lebih dari 1,0. ' +
-      'Ini bukan batasan alat, tapi aturan matematika. Tekan <em>Setel angka wajar<\/em> untuk perbaikan otomatis.';
-  } else if (totalKuadrat > batasBerat) {
+      'Koefisienmu bersama-sama menuntut R² sekitar ' + fmtKoma(r2Server, 2) +
+      ', hampir mustahil di penelitian manusia (batas wajar 0,65). ' +
+      'Kecilkan beberapa koefisien, atau tekan <em>Setel angka wajar<\/em> untuk perbaikan otomatis.';
+  } else if (r2Server > 0.65) {
     kotak.className = 'catatan amber renggang';
-    isi.innerHTML = '<strong>Koefisiennya terlalu berisi untuk ' + JUMLAH_X +
-      ' variabel.<\/strong> Total kekuatan koefisienmu sudah ' + totalKuadrat.toFixed(2) +
-      ', sedangkan batas wajar sekitar ' + batasBerat.toFixed(2) + '. ' +
-      'Kalau tetap dibuat, mesin tidak sanggup mencapai angka itu persis — ' +
-      'beberapa koefisien akan mentok. Tekan <em>Setel angka wajar<\/em> untuk menyesuaikan otomatis.';
+    isi.innerHTML = '<strong>Koefisiennya besar, tapi tetap bisa dibuat.<\/strong> ' +
+      'R² yang diminta sekitar ' + fmtKoma(r2Server, 2) +
+      ', di atas batas wajar 0,65. Hasilnya akan terlihat sangat bersih; ' +
+      'pastikan memang itu yang penelitianmu butuhkan.';
   } else {
     kotak.className = 'catatan renggang';
     isi.innerHTML = 'Setelan ini <strong>bisa dibuat<\/strong>. Klik <em>Buatkan data<\/em> untuk melihat hasilnya.';
   }
-
-  // R² tidak boleh > 1
-  el('tombol-buat').disabled = r2 > 0.95;
+  el('tombol-buat').disabled = r2Server > 0.85;
 
   // Perbarui label tabel butir per variabel (nama bisa berubah kapan saja)
   bangunTabelSatu();
@@ -1525,14 +1524,20 @@ el('tombol-buat').addEventListener('click', async () => {
         addon: kumpulkanAddon()  // FIX 9Nov26: mode penelitian
       })
     });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
+    const d = await r.json().catch(() => null);
+    if (!r.ok) {
+      // (13Des26) Teruskan sebab dari server apa adanya; pesan generik
+      // "coba lagi sebentar" menyesatkan bila setelannya yang harus
+      // diubah (Boss: hijau bisa dibuat, klik, lalu error generik).
+      throw new Error((d && (d.detail || d.pesan)) ||
+        'Tidak bisa membuat data sekarang. Coba lagi sebentar.');
+    }
     tampilkanHasil(d);
   } catch (e) {
-    console.error('buat data gagal:', JSON.stringify(e));
+    console.error('buat data gagal:', e && e.message);
     el('hasil').classList.remove('sembunyi');
     el('hasil').innerHTML = '<div class="catatan merah renggang">' + ikonKecil('alert-circle', 16) +
-      '<div>Tidak bisa membuat data sekarang. Coba lagi sebentar.<\/div><\/div>';
+      '<div>' + aman(e && e.message ? e.message : 'Tidak bisa membuat data sekarang. Coba lagi sebentar.') + '<\/div><\/div>';
   } finally {
     btn.disabled = false;
     btn.innerHTML = ikonKecil('wand-2', 16) + ' Buatkan data';

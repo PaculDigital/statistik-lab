@@ -111,6 +111,10 @@ nav.utama a.aktif { background: var(--teal-terang); color: var(--teal); font-wei
   display: inline-flex; align-items: center; justify-content: center;
 }
 .baris-stepper { display: inline-flex; align-items: center; gap: 6px; }
+/* Kotak angka beta klasik: lebar tetap di SEMUA layar. Dulu aturan
+   lebarnya hanya di media HP, jadi di PC kotak menyusut 18px dan
+   angka beta tidak kelihatan walau sudah diisi (Boss 13Des26). */
+table.data input.nilai-beta { width: 72px; flex: none; text-align: center; }
 /* Kotak angka di samping slider: bisa diketuk dan diketik langsung. */
 input.jalur-nilai { width: 68px; text-align: center; }
 input#x-nilai { width: 60px; text-align: center; }
