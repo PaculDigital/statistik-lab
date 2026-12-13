@@ -859,8 +859,10 @@ function bangunTabelSatu() {
   const jalur = !!JALUR_AKTIF;
   const cfg = jalur ? (JALUR_UI[JALUR_AKTIF] || {}) : null;
   // Mediasi (30Nov26): baris X mengikuti JUMLAH_X (tombol Tambah X).
-  // Jalur lain: tetap 3 baris X seperti dulu. Klasik: JUMLAH_X.
-  const nX = jalur ? (jalurMediasiX() ? JUMLAH_X : 3) : JUMLAH_X;
+  // (13Des26) Baris X yang tampil = X yang dipakai. Jalur non-mediasi
+  // (moderasi dll) selalu 1X, jadi X2/X3 tidak ditampilkan (dulu
+  // tampil terisi 0, membingungkan — Boss 13Des26). Klasik: JUMLAH_X.
+  const nX = jalur ? (jalurMediasiX() ? JUMLAH_X : 1) : JUMLAH_X;
   let html = '';
   for (let i = 1; i <= nX; i++) {
     const kunci = 'X' + i;
@@ -868,7 +870,11 @@ function bangunTabelSatu() {
       ? ((JALUR_NAMA[i === 1 ? 'x' : 'x' + i] || '').trim() || (i === 1 ? 'X' : kunci))
       : (NAMA[i - 1] || kunci);
     let nilai = BUTIR[kunci];
-    if (nilai === undefined && jalur && i > 1) nilai = 0;
+    // Jalur non-mediasi (moderasi dll): X2/X3 tetap 0 = tidak dipakai.
+    // Mediasi X dinamis: X baru kosong = default 3 = AKTIF (13Des26:
+    // dulu terisi 0 sehingga Tambah X tidak mengaktifkan X dan H10
+    // tidak muncul sampai user mengubah 0 jadi 3 manual).
+    if (nilai === undefined && jalur && i > 1 && !jalurMediasiX()) nilai = 0;
     html += _barisButir(nama, kunci, kunci, nilai);
   }
   if (jalur && cfg && cfg.names) {
@@ -1350,6 +1356,12 @@ el('cara-keduanya').addEventListener('change', () => {
 function setJumlahX(baru, paksaWajar) {
   const lama = JUMLAH_X;
   JUMLAH_X = Math.max(1, Math.min(8, baru));
+  // (13Des26) Mediasi: X yang baru ditambah harus langsung AKTIF
+  // (butir default 3). Hapus sisa nilai lama (mis. 0 manual) supaya
+  // Tambah X tidak menghidupkan baris yang mati.
+  if (JALUR_AKTIF && jalurMediasiX() && JUMLAH_X > lama) {
+    for (let i = lama + 1; i <= JUMLAH_X; i++) delete BUTIR['X' + i];
+  }
   el('x-slider').value = JUMLAH_X;
   el('x-nilai').value = JUMLAH_X;
   // 🚨 JANGAN mengunci jenis analisis dari jumlah X (bug yang ditutup
@@ -2973,6 +2985,11 @@ function terapkanPanelJalur(slug) {
   const cfg = JALUR_UI[slug];
   if (!cfg) return false;
   JALUR_AKTIF = slug;
+  // (13Des26) Mediasi X dinamis mulai dari 1X sederhana (H1-H4);
+  // Tambah X menambah X AKTIF (butir default 3) sampai H10 di 3X.
+  // Dulu JUMLAH_X bawaan 3 dengan X2/X3 terisi 0 = tampil tapi mati,
+  // membingungkan (Boss 13Des26).
+  if (jalurMediasiX()) JUMLAH_X = 1;
 
   // sembunyikan form regresi (pola yang sama dengan panel MANOVA)
   ['medan-x', 'blok-cara', 'kartu-beta', 'catatan-kelayakan', 'baris-buat', 'hasil']
