@@ -111,6 +111,10 @@ nav.utama a.aktif { background: var(--teal-terang); color: var(--teal); font-wei
   display: inline-flex; align-items: center; justify-content: center;
 }
 .baris-stepper { display: inline-flex; align-items: center; gap: 6px; }
+/* Kotak angka beta klasik: lebar tetap di SEMUA layar. Dulu aturan
+   lebarnya hanya di media HP, jadi di PC kotak menyusut 18px dan
+   angka beta tidak kelihatan walau sudah diisi (Boss 13Des26). */
+table.data input.nilai-beta { width: 72px; flex: none; text-align: center; }
 /* Kotak angka di samping slider: bisa diketuk dan diketik langsung. */
 input.jalur-nilai { width: 68px; text-align: center; }
 input#x-nilai { width: 60px; text-align: center; }
@@ -507,9 +511,23 @@ footer.kaki {
      4. Tabel lebar → jadi KARTU bertumpuk, bukan di-scroll ke samping.
    ══════════════════════════════════════════════════════════════════════════ */
 
+/* (13Des26) Kepala panel jalur/MANOVA: eyebrow, judul, penjelasan
+   bertumpuk ke bawah. Aturan .kepala-judul bawaan flex sebaris
+   membuat ketiganya terjepit sempit di kolom panel. */
+#grid-dua .kepala-judul { flex-direction: column; gap: 2px; }
+
+/* (13Des26) PC: mode jalur, panel koefisien di kolom kanan sejajar
+   setelan. Dulu panel-jalur anak grid ke-4 jatuh ke baris 2 kolom
+   kiri dan kolom kanan kosong, jadi semua kartu menumpuk di kiri
+   (Boss 13Des26). MANOVA selebar penuh. HP tidak berubah (grid
+   menumpuk 1 kolom di bawah 900px). */
+@media (min-width: 901px) {
+  #grid-dua.mode-jalur #panel-jalur { grid-column: 2; grid-row: 1; }
+  #grid-dua.mode-manova #panel-manova { grid-column: 1 / -1; }
+}
+
 /* Grid 2 kolom (setelan|hasil) menumpuk jadi 1 kolom */
-@media (max-width: 900px) {
-  div[style*="grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)"] {
+@media (max-width: 900px) { div[style*="grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)"] {
     /* ⚠️ WAJIB minmax(0,1fr), BUKAN 1fr: 1fr = minmax(auto,1fr), minimumnya
        mengikuti isi, jadi tabel pratinjau yang lebar mendorong kolom dan
        seluruh halaman meluber ke samping (30Nov26, diukur: kartu 588px,

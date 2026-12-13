@@ -128,7 +128,7 @@
   </div>
 </div>
 
-<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:20px;align-items:start">
+<div id="grid-dua" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:20px;align-items:start">
 
   <!-- ══ PANEL SETELAN ══ -->
   <div class="kartu" id="kartu-setelan">
@@ -859,8 +859,10 @@ function bangunTabelSatu() {
   const jalur = !!JALUR_AKTIF;
   const cfg = jalur ? (JALUR_UI[JALUR_AKTIF] || {}) : null;
   // Mediasi (30Nov26): baris X mengikuti JUMLAH_X (tombol Tambah X).
-  // Jalur lain: tetap 3 baris X seperti dulu. Klasik: JUMLAH_X.
-  const nX = jalur ? (jalurMediasiX() ? JUMLAH_X : 3) : JUMLAH_X;
+  // (13Des26) Baris X yang tampil = X yang dipakai. Jalur non-mediasi
+  // (moderasi dll) selalu 1X, jadi X2/X3 tidak ditampilkan (dulu
+  // tampil terisi 0, membingungkan — Boss 13Des26). Klasik: JUMLAH_X.
+  const nX = jalur ? (jalurMediasiX() ? JUMLAH_X : 1) : JUMLAH_X;
   let html = '';
   for (let i = 1; i <= nX; i++) {
     const kunci = 'X' + i;
@@ -868,7 +870,11 @@ function bangunTabelSatu() {
       ? ((JALUR_NAMA[i === 1 ? 'x' : 'x' + i] || '').trim() || (i === 1 ? 'X' : kunci))
       : (NAMA[i - 1] || kunci);
     let nilai = BUTIR[kunci];
-    if (nilai === undefined && jalur && i > 1) nilai = 0;
+    // Jalur non-mediasi (moderasi dll): X2/X3 tetap 0 = tidak dipakai.
+    // Mediasi X dinamis: X baru kosong = default 3 = AKTIF (13Des26:
+    // dulu terisi 0 sehingga Tambah X tidak mengaktifkan X dan H10
+    // tidak muncul sampai user mengubah 0 jadi 3 manual).
+    if (nilai === undefined && jalur && i > 1 && !jalurMediasiX()) nilai = 0;
     html += _barisButir(nama, kunci, kunci, nilai);
   }
   if (jalur && cfg && cfg.names) {
@@ -1058,13 +1064,20 @@ function segarkan() {
       `makin kecil β yang bisa signifikan; makin banyak prediktor, ambangnya naik sedikit.`;
   }
 
+  // (13Des26) Pita + kelayakan diselaraskan dengan pagar server
+  // (kelayakan.py): server menolak R² diminta (β'Rβ, korelasi antar-X
+  // 0,2) di atas 0,85 dan memberi perhatian di atas 0,65. Prediksi UI
+  // r2 = 0,95 x β'Rβ, jadi ambang pita ikut dikali 0,95. Dulu UI
+  // bilang "bisa dibuat" sampai r2 0,95 padahal server menolak di
+  // atas 0,85, lalu error generik menyembunyikan sebabnya (Boss).
+  const r2Server = totalKuadrat + 0.4 * jumlahPasang;
   const pita = el('r2-pita'), pesan = el('r2-pesan');
-  if (r2 > 0.90) {
+  if (r2 > 0.95 * 0.85) {
     pita.className = 'pita pita-merah'; pita.textContent = 'Terlalu tinggi';
-    pesan.textContent = 'R² di atas 0,90 pada data kuesioner sangat jarang. Kecilkan beberapa koefisien.';
-  } else if (r2 >= 0.60) {
-    pita.className = 'pita pita-hijau'; pita.textContent = 'Tinggi';
-    pesan.textContent = 'Model yang kuat. Tetap masuk akal, tapi periksa apakah beberapa X sebenarnya mengukur hal yang sama.';
+    pesan.textContent = 'R² sebesar ini hampir mustahil di data kuesioner dan tidak bisa dibuat mesin. Kecilkan beberapa koefisien.';
+  } else if (r2 >= 0.95 * 0.65) {
+    pita.className = 'pita pita-amber'; pita.textContent = 'Tinggi';
+    pesan.textContent = 'Di atas batas wajar 0,65: mungkin, tapi jarang di penelitian sosial. Tetap bisa dibuat, periksa apakah beberapa X sebenarnya mengukur hal yang sama.';
   } else if (r2 >= 0.22) {
     pita.className = 'pita pita-hijau'; pita.textContent = 'Wajar';
     pesan.textContent = 'Daerah paling wajar untuk penelitian sosial. Ini yang biasanya lolos di penguji.';
@@ -1076,35 +1089,27 @@ function segarkan() {
     pesan.textContent = 'Hampir tidak menjelaskan apa pun. Naikkan beberapa koefisien.';
   }
 
-  // R² tidak boleh > 1
+  // Pagar sama dengan server (13Des26, lihat r2Server di atas):
+  // di atas 0,85 server menolak, jadi UI memblokir di sini juga
+  // dengan sebab yang jelas, bukan membiarkan klik lalu error.
   const isi = el('catatan-isi'), kotak = el('catatan-kelayakan');
-  // Batas wajar: dengan banyak prediktor, total β yang terlalu besar membuat
-  // koefisien mentok (tidak bisa dinaikkan lagi) → hasil tidak lagi persis.
-  // 0,55 dipilih dari pengukuran: Σβ² = 0,55 → R² > 0,70 (terlalu bersih).
-  // FIX 9Nov26: batas dinamis — makin banyak variabel, makin besar Σβ² yang wajar
-  // karena tiap β menyumbang sedikit. Rumus: 0.55 + 0.12*(k-1), maks 0.85.
-  const batasBerat = Math.min(0.55 + 0.12 * (JUMLAH_X - 1), 0.85);
-  // totalKuadrat di atas SUDAH = Σβ² mentah — dipakai langsung.
-
-  if (r2 > 0.95) {
+  if (r2Server > 0.85) {
     kotak.className = 'catatan merah renggang';
     isi.innerHTML = '<strong>Setelan ini tidak bisa dibuat.<\/strong> ' +
-      'Jumlah kuadrat koefisienmu terlalu besar — R² tidak boleh lebih dari 1,0. ' +
-      'Ini bukan batasan alat, tapi aturan matematika. Tekan <em>Setel angka wajar<\/em> untuk perbaikan otomatis.';
-  } else if (totalKuadrat > batasBerat) {
+      'Koefisienmu bersama-sama menuntut R² sekitar ' + fmtKoma(r2Server, 2) +
+      ', hampir mustahil di penelitian manusia (batas wajar 0,65). ' +
+      'Kecilkan beberapa koefisien, atau tekan <em>Setel angka wajar<\/em> untuk perbaikan otomatis.';
+  } else if (r2Server > 0.65) {
     kotak.className = 'catatan amber renggang';
-    isi.innerHTML = '<strong>Koefisiennya terlalu berisi untuk ' + JUMLAH_X +
-      ' variabel.<\/strong> Total kekuatan koefisienmu sudah ' + totalKuadrat.toFixed(2) +
-      ', sedangkan batas wajar sekitar ' + batasBerat.toFixed(2) + '. ' +
-      'Kalau tetap dibuat, mesin tidak sanggup mencapai angka itu persis — ' +
-      'beberapa koefisien akan mentok. Tekan <em>Setel angka wajar<\/em> untuk menyesuaikan otomatis.';
+    isi.innerHTML = '<strong>Koefisiennya besar, tapi tetap bisa dibuat.<\/strong> ' +
+      'R² yang diminta sekitar ' + fmtKoma(r2Server, 2) +
+      ', di atas batas wajar 0,65. Hasilnya akan terlihat sangat bersih; ' +
+      'pastikan memang itu yang penelitianmu butuhkan.';
   } else {
     kotak.className = 'catatan renggang';
     isi.innerHTML = 'Setelan ini <strong>bisa dibuat<\/strong>. Klik <em>Buatkan data<\/em> untuk melihat hasilnya.';
   }
-
-  // R² tidak boleh > 1
-  el('tombol-buat').disabled = r2 > 0.95;
+  el('tombol-buat').disabled = r2Server > 0.85;
 
   // Perbarui label tabel butir per variabel (nama bisa berubah kapan saja)
   bangunTabelSatu();
@@ -1350,6 +1355,12 @@ el('cara-keduanya').addEventListener('change', () => {
 function setJumlahX(baru, paksaWajar) {
   const lama = JUMLAH_X;
   JUMLAH_X = Math.max(1, Math.min(8, baru));
+  // (13Des26) Mediasi: X yang baru ditambah harus langsung AKTIF
+  // (butir default 3). Hapus sisa nilai lama (mis. 0 manual) supaya
+  // Tambah X tidak menghidupkan baris yang mati.
+  if (JALUR_AKTIF && jalurMediasiX() && JUMLAH_X > lama) {
+    for (let i = lama + 1; i <= JUMLAH_X; i++) delete BUTIR['X' + i];
+  }
   el('x-slider').value = JUMLAH_X;
   el('x-nilai').value = JUMLAH_X;
   // 🚨 JANGAN mengunci jenis analisis dari jumlah X (bug yang ditutup
@@ -1513,14 +1524,20 @@ el('tombol-buat').addEventListener('click', async () => {
         addon: kumpulkanAddon()  // FIX 9Nov26: mode penelitian
       })
     });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
+    const d = await r.json().catch(() => null);
+    if (!r.ok) {
+      // (13Des26) Teruskan sebab dari server apa adanya; pesan generik
+      // "coba lagi sebentar" menyesatkan bila setelannya yang harus
+      // diubah (Boss: hijau bisa dibuat, klik, lalu error generik).
+      throw new Error((d && (d.detail || d.pesan)) ||
+        'Tidak bisa membuat data sekarang. Coba lagi sebentar.');
+    }
     tampilkanHasil(d);
   } catch (e) {
-    console.error('buat data gagal:', JSON.stringify(e));
+    console.error('buat data gagal:', e && e.message);
     el('hasil').classList.remove('sembunyi');
     el('hasil').innerHTML = '<div class="catatan merah renggang">' + ikonKecil('alert-circle', 16) +
-      '<div>Tidak bisa membuat data sekarang. Coba lagi sebentar.<\/div><\/div>';
+      '<div>' + aman(e && e.message ? e.message : 'Tidak bisa membuat data sekarang. Coba lagi sebentar.') + '<\/div><\/div>';
   } finally {
     btn.disabled = false;
     btn.innerHTML = ikonKecil('wand-2', 16) + ' Buatkan data';
@@ -2570,13 +2587,39 @@ function tPrediksi(beta, n) {
 function prediksiSignifikan(beta, n) {
   return tPrediksi(beta, n) > 1.96;
 }
+/* Chip 3 tingkat (13Des26, pilihan Boss): tidak / marginal /
+   signifikan, pita sama dengan ramalKelas klasik (0,75x dan 1,10x
+   ambang 1,96). Marginal = dekat ambang, hasil nyata bisa berbalik.
+   Beta negatif yang marginal/signifikan diberi tanda (negatif):
+   geser slider ke kiri melewati 0 masuk wilayah negatif kuat,
+   bukan makin lemah (kebingungan Boss 13Des26). */
+function kelasDariT(t) {
+  if (t < 1.96 * 0.75) return 'tidak';
+  if (t < 1.96 * 1.10) return 'marginal';
+  return 'sig';
+}
+function pitaChip(status) {
+  return status === 'sig' ? 'pita-hijau'
+    : status === 'marginal' ? 'pita-amber' : 'pita-abu';
+}
+function teksChip(status, negatif) {
+  if (status === 'tidak') return 'Diprediksi tidak signifikan';
+  const dasar = status === 'marginal' ? 'Diprediksi marginal' : 'Diprediksi signifikan';
+  return negatif ? dasar + ' (negatif)' : dasar;
+}
+/* Label skala di bawah tiap slider jalur (13Des26): nol di tengah,
+   kiri negatif, kanan positif. Tanpa label ini slider terbaca
+   seperti klasik 0..0,9 (kiri = lemah), padahal kiri melewati 0
+   adalah pengaruh negatif yang menguat. */
+const SKALA_SLIDER_JALUR = '<div class="skala-slider"><span>−1 negatif kuat<\/span>' +
+  '<span>0 · tidak ada pengaruh<\/span><span>+1 positif kuat<\/span><\/div>';
 function chipPrediksi(beta, n, kunci) {
   if (terlaluBesarPrediksi(beta)) {
     return `<span class="pita pita-amber chip-prediksi" data-kunci="${kunci}">Terlalu besar untuk skala 1-5<\/span>`;
   }
-  const sig = prediksiSignifikan(beta, n);
-  return `<span class="pita ${sig ? 'pita-hijau' : 'pita-abu'} chip-prediksi" data-kunci="${kunci}">` +
-    (sig ? 'Diprediksi signifikan' : 'Diprediksi tidak signifikan') + `<\/span>`;
+  const status = kelasDariT(tPrediksi(beta, n));
+  return `<span class="pita ${pitaChip(status)} chip-prediksi" data-kunci="${kunci}">` +
+    teksChip(status, (beta || 0) < 0) + `<\/span>`;
 }
 function segarkanChipPrediksi() {
   // Perbarui semua chip slider di tempat (tanpa membangun ulang slider,
@@ -2589,9 +2632,9 @@ function segarkanChipPrediksi() {
       ch.textContent = 'Terlalu besar untuk skala 1-5';
       return;
     }
-    const sig = prediksiSignifikan(v, n);
-    ch.className = 'pita chip-prediksi ' + (sig ? 'pita-hijau' : 'pita-abu');
-    ch.textContent = sig ? 'Diprediksi signifikan' : 'Diprediksi tidak signifikan';
+    const status = kelasDariT(tPrediksi(v, n));
+    ch.className = 'pita chip-prediksi ' + pitaChip(status);
+    ch.textContent = teksChip(status, v < 0);
   });
 }
 function seBetaPrediksi(beta, n) {
@@ -2600,40 +2643,52 @@ function seBetaPrediksi(beta, n) {
   const nn = Math.max(3, n || 150);
   return Math.sqrt(Math.max(0, 1 - b * b)) / Math.sqrt(nn - 2);
 }
-function prediksiTakLangsung(a, b, n) {
-  // Sobel: SE_ab = sqrt(a^2*SE_b^2 + b^2*SE_a^2); signifikan bila |a*b|/SE_ab > 1,96.
+function zTakLangsung(a, b, n) {
+  // Sobel: SE_ab = sqrt(a^2*SE_b^2 + b^2*SE_a^2); z = a*b/SE_ab (bertanda).
   const ab = (a || 0) * (b || 0);
   const se = Math.sqrt((a || 0) * (a || 0) * Math.pow(seBetaPrediksi(b, n), 2)
     + (b || 0) * (b || 0) * Math.pow(seBetaPrediksi(a, n), 2));
-  if (se <= 0) return ab !== 0;
-  return Math.abs(ab) / se > 1.96;
+  if (se <= 0) return 0;
+  return ab / se;
 }
-function prediksiRantai(a, d, b2, n) {
-  // Sobel umum (delta method) untuk rantai 3 tautan a*d*b2.
+function prediksiTakLangsung(a, b, n) {
+  return Math.abs(zTakLangsung(a, b, n)) > 1.96;
+}
+function zRantai(a, d, b2, n) {
+  // Sobel umum (delta method) untuk rantai 3 tautan a*d*b2 (bertanda).
   const p = (a || 0) * (d || 0) * (b2 || 0);
   const se = Math.sqrt(
     Math.pow((d || 0) * (b2 || 0) * seBetaPrediksi(a, n), 2) +
     Math.pow((a || 0) * (b2 || 0) * seBetaPrediksi(d, n), 2) +
     Math.pow((a || 0) * (d || 0) * seBetaPrediksi(b2, n), 2));
-  if (se <= 0) return p !== 0;
-  return Math.abs(p) / se > 1.96;
+  if (se <= 0) return 0;
+  return p / se;
+}
+function prediksiRantai(a, d, b2, n) {
+  return Math.abs(zRantai(a, d, b2, n)) > 1.96;
 }
 function chipPrediksiInd(status) {
-  // status: 'besar' (salah satu beta di atas batas) / 'sig' / 'tidak'.
+  // status: 'besar' / 'tidak' / 'marginal' / 'sig', boleh berimbuhan
+  // '-neg' untuk pengaruh tidak langsung negatif (13Des26).
   if (status === 'besar') {
     return `<span class="pita pita-amber chip-prediksi-ind">Terlalu besar untuk skala 1-5<\/span>`;
   }
-  const sig = status === 'sig';
-  return `<span class="pita ${sig ? 'pita-hijau' : 'pita-abu'} chip-prediksi-ind">` +
-    (sig ? 'Diprediksi signifikan' : 'Diprediksi tidak signifikan') + `<\/span>`;
+  const negatif = status.endsWith('-neg');
+  const dasar = negatif ? status.slice(0, -4) : status;
+  return `<span class="pita ${pitaChip(dasar)} chip-prediksi-ind">` +
+    teksChip(dasar, negatif) + `<\/span>`;
 }
 function statusTakLangsung(a, b, n) {
   if (terlaluBesarPrediksi(a) || terlaluBesarPrediksi(b)) return 'besar';
-  return prediksiTakLangsung(a, b, n) ? 'sig' : 'tidak';
+  const z = zTakLangsung(a, b, n);
+  const status = kelasDariT(Math.abs(z));
+  return (status !== 'tidak' && z < 0) ? status + '-neg' : status;
 }
 function statusRantai(a, d, b2, n) {
   if (terlaluBesarPrediksi(a) || terlaluBesarPrediksi(d) || terlaluBesarPrediksi(b2)) return 'besar';
-  return prediksiRantai(a, d, b2, n) ? 'sig' : 'tidak';
+  const z = zRantai(a, d, b2, n);
+  const status = kelasDariT(Math.abs(z));
+  return (status !== 'tidak' && z < 0) ? status + '-neg' : status;
 }
 
 function infoTakLangsungPerX() {
@@ -2897,6 +2952,7 @@ function bangunSliderJalur() {
                    value="${fmtB(JALUR_NILAI[s.key], 2)}" aria-label="Nilai H${s.h} ${aman(s.judul)}">
             ${chipPrediksi(JALUR_NILAI[s.key], nSah(), s.key)}
           <\/div>
+          ${SKALA_SLIDER_JALUR}
         <\/div>`;
       }
     }
@@ -2914,6 +2970,7 @@ function bangunSliderJalur() {
                  value="${fmtB(q.def, 2)}" aria-label="Nilai ${aman(q.judul)}">
           ${chipPrediksi(q.def, nSah(), q.key)}
         <\/div>
+        ${SKALA_SLIDER_JALUR}
       <\/div>`;
     });
   }
@@ -2973,6 +3030,16 @@ function terapkanPanelJalur(slug) {
   const cfg = JALUR_UI[slug];
   if (!cfg) return false;
   JALUR_AKTIF = slug;
+  // (13Des26) Tandai grid: di PC panel jalur naik ke kolom kanan
+  // sejajar setelan (CSS #grid-dua.mode-jalur), tidak lagi jatuh
+  // ke baris 2 kolom kiri dengan kolom kanan kosong.
+  const gd = el('grid-dua');
+  if (gd) gd.classList.add('mode-jalur');
+  // (13Des26) Mediasi X dinamis mulai dari 1X sederhana (H1-H4);
+  // Tambah X menambah X AKTIF (butir default 3) sampai H10 di 3X.
+  // Dulu JUMLAH_X bawaan 3 dengan X2/X3 terisi 0 = tampil tapi mati,
+  // membingungkan (Boss 13Des26).
+  if (jalurMediasiX()) JUMLAH_X = 1;
 
   // sembunyikan form regresi (pola yang sama dengan panel MANOVA)
   ['medan-x', 'blok-cara', 'kartu-beta', 'catatan-kelayakan', 'baris-buat', 'hasil']
@@ -3829,6 +3896,10 @@ function terapkanJalurModel() {
   if (slug === 'banding-kelompok') {
     const p = el('panel-manova');
     if (p) p.classList.remove('sembunyi');
+    // (13Des26) Di PC panel MANOVA selebar penuh, tidak menumpuk di
+    // kolom kiri (CSS #grid-dua.mode-manova).
+    const gd = el('grid-dua');
+    if (gd) gd.classList.add('mode-manova');
     // sembunyikan form regresi SATU PER SATU pakai ID (pola terapkanPanelJalur).
     // ⚠️ JANGAN pakai selector '.pilih-kisi' — kelas itu JUGA dipakai form
     //    MANOVA sendiri (bug 19Okt26: form MANOVA ikut tersembunyi sehingga
