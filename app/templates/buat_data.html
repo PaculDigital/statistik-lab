@@ -128,7 +128,7 @@
   </div>
 </div>
 
-<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:20px;align-items:start">
+<div id="grid-dua" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:20px;align-items:start">
 
   <!-- ══ PANEL SETELAN ══ -->
   <div class="kartu" id="kartu-setelan">
@@ -2985,6 +2985,11 @@ function terapkanPanelJalur(slug) {
   const cfg = JALUR_UI[slug];
   if (!cfg) return false;
   JALUR_AKTIF = slug;
+  // (13Des26) Tandai grid: di PC panel jalur naik ke kolom kanan
+  // sejajar setelan (CSS #grid-dua.mode-jalur), tidak lagi jatuh
+  // ke baris 2 kolom kiri dengan kolom kanan kosong.
+  const gd = el('grid-dua');
+  if (gd) gd.classList.add('mode-jalur');
   // (13Des26) Mediasi X dinamis mulai dari 1X sederhana (H1-H4);
   // Tambah X menambah X AKTIF (butir default 3) sampai H10 di 3X.
   // Dulu JUMLAH_X bawaan 3 dengan X2/X3 terisi 0 = tampil tapi mati,
@@ -3846,6 +3851,10 @@ function terapkanJalurModel() {
   if (slug === 'banding-kelompok') {
     const p = el('panel-manova');
     if (p) p.classList.remove('sembunyi');
+    // (13Des26) Di PC panel MANOVA selebar penuh, tidak menumpuk di
+    // kolom kiri (CSS #grid-dua.mode-manova).
+    const gd = el('grid-dua');
+    if (gd) gd.classList.add('mode-manova');
     // sembunyikan form regresi SATU PER SATU pakai ID (pola terapkanPanelJalur).
     // ⚠️ JANGAN pakai selector '.pilih-kisi' — kelas itu JUGA dipakai form
     //    MANOVA sendiri (bug 19Okt26: form MANOVA ikut tersembunyi sehingga
