@@ -2979,6 +2979,12 @@ function gambarModelMediasi() {
   }
   const kotakM = buatKotak(300, yTengah, namaM, '(M, perantara)', COKELAT);
   const kotakY = buatKotak(500, yTengah, namaY, '(Y)', HIJAU);
+  // (14Des26) kotak X mepet kiri kartu, kotak Y mepet kanan kartu
+  // (Boss), supaya celah antar kotak makin longgar.
+  const geserX = 14 - Math.min(...kotakX.map(b => b.x));
+  kotakX.forEach(b => { b.cx += geserX; b.x += geserX; b.kanan += geserX; });
+  const geserY = 586 - kotakY.kanan;
+  kotakY.cx += geserY; kotakY.x += geserY; kotakY.kanan += geserY;
   const gambarKotak = (b) => {
     const teksNama = b.baris.map((t, i) =>
       `<text x="${b.cx}" y="${b.cy - 12 + i * 21 - (b.baris.length - 1) * 10}" ` +
