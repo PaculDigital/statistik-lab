@@ -2960,8 +2960,11 @@ function gambarModelMediasi() {
   // geometri kotak: lebar mengikuti baris nama terpanjang + padding
   const buatKotak = (cx, cy, nama, sub, warna) => {
     const baris = bungkus(nama);
-    const terpanjang = Math.max(...baris.map(b => b.length), sub.length);
-    const w = Math.max(104, Math.min(178, terpanjang * 10 + 32));
+    // lebar dari nama saja; sub "(M, perantara)" hurufnya kecil,
+    // jangan sampai melebarkan kotak (Boss 14Des26).
+    const lebarNama = Math.max(...baris.map(b => b.length)) * 10;
+    const lebarSub = sub.length * 7;
+    const w = Math.max(104, Math.min(178, Math.max(lebarNama, lebarSub) + 32));
     const h = baris.length > 1 ? 74 : 60;
     return {cx, cy, w, h, x: cx - w / 2, kanan: cx + w / 2,
             atas: cy - h / 2, bawah: cy + h / 2, baris, sub, warna};
