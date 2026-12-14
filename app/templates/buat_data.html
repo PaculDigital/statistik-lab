@@ -2149,14 +2149,25 @@ function hJalur(model, nX, kunci) {
   return daftarJalurH(model, nX).find(j => j.kunci === kunci) || null;
 }
 
+function kataPeran(peran) {
+  // (14Des26) Label chip per peran jalur. Dulu semua selain c′ ditulis
+  // "Tidak langsung", padahal jalur a/b adalah jalur langsung ke/dari
+  // perantara; yang tidak langsung hanya hasil kali a×b. Boss bingung
+  // membaca H3/H5 berlabel Tidak langsung.
+  if (peran === 'langsung') return 'Langsung';
+  if (peran === 'a' || peran === 'a1' || peran === 'a2') return 'Ke perantara';
+  if (peran === 'b' || peran === 'b1' || peran === 'b2') return 'Dari perantara';
+  if (peran === 'd') return 'Antar perantara';
+  return 'Tidak langsung';
+}
+
 function chipH(model, nX, kunci) {
-  // chip "Hn · Langsung" (hijau) / "Hn · Tidak langsung" (amber) — SELALU
-  // pakai TEKS, jangan warna saja (lencana Signifikan sudah hijau).
+  // chip "Hn · Langsung/Ke perantara/Dari perantara/Tidak langsung" —
+  // SELALU pakai TEKS, jangan warna saja (lencana Signifikan sudah hijau).
   const j = hJalur(model, nX, kunci);
   if (!j) return '';
   const warna = j.jenis === 'langsung' ? 'pita-hijau' : 'pita-amber';
-  const kata = j.jenis === 'langsung' ? 'Langsung' : 'Tidak langsung';
-  return `<span class="pita ${warna}">H${j.h} · ${kata}<\/span>`;
+  return `<span class="pita ${warna}">H${j.h} · ${kataPeran(j.peran)}<\/span>`;
 }
 
 function _idxPred(pred) {
@@ -2798,8 +2809,12 @@ function bangunNamaXJalur() {
   wadah.querySelectorAll('.jalur-nama-x-in').forEach(inp => {
     inp.addEventListener('input', () => {
       JALUR_NAMA[inp.dataset.k] = inp.value.trim() || inp.dataset.k.toUpperCase();
-      // Sync nama di SATU tabel butir saat user ubah nama variabel
+      // Sync nama di SATU tabel butir saat user ubah nama variabel.
+      // (14Des26) Slider juga dibangun ulang supaya label jalur memakai
+      // nama baru, bukan "X2" basi (keluhan Boss). Nilai slider aman
+      // di JALUR_NILAI, fokus ketik tidak disentuh.
       bangunTabelSatu();
+      bangunSliderJalur();
     });
   });
 }
@@ -2880,7 +2895,7 @@ function spesifikasiSliderJalur() {
     else if (j.peran === 'b1') { judul = `Jalur b1`; sub = `${m1} → ${namaY()}`; }
     else if (j.peran === 'b2') { judul = `Jalur b2`; sub = `${m2} → ${namaY()}`; }
     else if (j.peran === 'd') { judul = `Jalur d`; sub = `${m1} → ${m2}`; }
-    return {key: j.kunci, judul, sub, def: defWaris(j), h: j.h, jenis: j.jenis};
+    return {key: j.kunci, judul, sub, def: defWaris(j), h: j.h, jenis: j.jenis, peran: j.peran};
   });
 }
 
@@ -2929,8 +2944,23 @@ function bangunSliderJalur() {
     });
     const grup = [
       ['langsung', 'Jalur langsung', 'pita-hijau', 'pengaruh yang tidak lewat perantara'],
-      ['tidak', 'Jalur tidak langsung', 'pita-amber', 'pengaruh yang lewat perantara'],
+      ['tidak', 'Jalur lewat perantara', 'pita-amber', 'jalur a dan b, penyusun pengaruh tidak langsung'],
     ];
+    // (14Des26) Ringkasan jumlah hipotesis di atas slider, supaya jelas
+    // total H dan pembagiannya (Boss: 2X kok ada H6 dan H7).
+    const semuaH = daftarJalurH(JALUR_AKTIF, xAktifJalur().length);
+    const rentangH = (daftar) => {
+      if (!daftar.length) return '';
+      const hs = daftar.map(j => j.h);
+      return hs.length === 1 ? `H${hs[0]}` : `H${Math.min(...hs)}–H${Math.max(...hs)}`;
+    };
+    const hLangsung = semuaH.filter(j => j.peran === 'langsung');
+    const hPerantara = semuaH.filter(j => j.slider && j.peran !== 'langsung');
+    const hInd = semuaH.filter(j => !j.slider);
+    hs += `<div class="samar" style="margin:4px 0 2px;font-size:13px">Model ini punya ` +
+      `<strong>${semuaH.length} hipotesis<\/strong> (${rentangH(semuaH)}): ` +
+      `${rentangH(hLangsung)} langsung, ${rentangH(hPerantara)} lewat perantara, ` +
+      `${rentangH(hInd)} tidak langsung.<\/div>`;
     for (const [jenis, judul, kelas, ket] of grup) {
       const isi = daftar.filter(s => s.jenis === jenis);
       if (!isi.length) continue;
@@ -2940,7 +2970,7 @@ function bangunSliderJalur() {
         if (typeof JALUR_NILAI[s.key] !== 'number' || isNaN(JALUR_NILAI[s.key])) {
           JALUR_NILAI[s.key] = s.def;
         }
-        const chip = `<span class="pita ${s.jenis === 'langsung' ? 'pita-hijau' : 'pita-amber'}">H${s.h} · ${s.jenis === 'langsung' ? 'Langsung' : 'Tidak langsung'}<\/span>`;
+        const chip = `<span class="pita ${s.jenis === 'langsung' ? 'pita-hijau' : 'pita-amber'}">H${s.h} · ${kataPeran(s.peran)}<\/span>`;
         hs += `<div class="medan" style="margin-bottom:12px">
           <label>${chip} <strong>${aman(s.judul)}<\/strong> <span class="petunjuk">${aman(s.sub)}<\/span><\/label>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -3014,8 +3044,10 @@ function bangunFormJalur(cfg) {
   document.querySelectorAll('.jalur-nama-in').forEach(inp => {
     inp.addEventListener('input', () => {
       JALUR_NAMA[inp.dataset.k] = inp.value.trim() || inp.dataset.k.toUpperCase();
-      // Sync nama di SATU tabel butir saat user ubah nama variabel
+      // Sync nama di SATU tabel butir saat user ubah nama variabel.
+      // (14Des26) Label slider ikut nama baru, lihat bangunNamaXJalur.
       bangunTabelSatu();
+      bangunSliderJalur();
     });
   });
   // (30Nov26) input nama X tambahan (X2..X8) bila mediasi dinamis
