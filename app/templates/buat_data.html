@@ -2940,36 +2940,36 @@ function gambarModelMediasi() {
     return j ? 'H' + j.h : '';
   };
   const HIJAU = '#167a5a', COKELAT = '#b07412', ABU = '#969696';
-  const BW = 205, BH = 62, GAP = 30;
-  const tinggi = Math.max(k * (BH + GAP) - GAP + 56, 240);
+  // (14Des26) Tata letak longgar untuk HP: kotak lebih sempit dan tinggi,
+  // jarak antar X besar, supaya garis dan chip H tidak bertumpuk.
+  const BW = 182, BH = 76, GAP = 48;
+  const tinggi = Math.max(k * (BH + GAP) - GAP + 84, 280);
   const yTengah = tinggi / 2;
-  const xX = 8, xM = 262, xY = 512, wY = 200;
-  const yX = (i) => 28 + (i - 1) * (BH + GAP) + BH / 2 +
-    Math.max(0, (tinggi - 56 - (k * (BH + GAP) - GAP)) / 2);
+  const xX = 6, xM = 258, xY = 466, wY = 188;
+  const yX = (i) => 42 + (i - 1) * (BH + GAP) + BH / 2 +
+    Math.max(0, (tinggi - 84 - (k * (BH + GAP) - GAP)) / 2);
   const bungkus = (teks) => {
-    // nama variabel -> maks 2 baris, potong dengan elipsis bila kepanjangan
-    const kata = String(teks).split(/\s+/);
-    const baris = [''];
-    for (const w of kata) {
-      const coba = (baris[baris.length - 1] + ' ' + w).trim();
-      if (coba.length <= 19 || baris.length === 2 && baris[1] === '') {
-        baris[baris.length - 1] = coba;
-      } else if (baris.length === 1) {
-        baris.push(w);
-      } else {
-        baris[1] = (baris[1] + ' ' + w).trim();
-      }
+    // nama variabel -> 2 baris seimbang bila lebih dari satu kata
+    // (Boss: "Keputusan Pembelian" jadi Keputusan / Pembelian).
+    const kata = String(teks).trim().split(/\s+/).filter(Boolean);
+    if (kata.length <= 1) return [String(teks).slice(0, 17)];
+    let potong = 1, beda = Infinity;
+    for (let i = 1; i < kata.length; i++) {
+      const a = kata.slice(0, i).join(' ').length;
+      const b = kata.slice(i).join(' ').length;
+      if (Math.abs(a - b) < beda) { beda = Math.abs(a - b); potong = i; }
     }
-    return baris.map(b => b.length > 21 ? b.slice(0, 20) + '…' : b);
+    return [kata.slice(0, potong).join(' '), kata.slice(potong).join(' ')]
+      .map(b => b.length > 17 ? b.slice(0, 16) + '…' : b);
   };
   const kotak = (x, cy, w, nama, sub, warna) => {
     const baris = bungkus(nama);
     const teksNama = baris.map((b, i) =>
-      `<text x="${x + w / 2}" y="${cy - 8 + i * 20 - (baris.length - 1) * 10}" ` +
-      `text-anchor="middle" font-size="16" font-weight="700" fill="#232323">${aman(b)}<\/text>`).join('');
+      `<text x="${x + w / 2}" y="${cy - 12 + i * 21 - (baris.length - 1) * 10}" ` +
+      `text-anchor="middle" font-size="16.5" font-weight="700" fill="#232323">${aman(b)}<\/text>`).join('');
     return `<rect x="${x}" y="${cy - BH / 2}" width="${w}" height="${BH}" rx="14" ` +
       `fill="#fff" stroke="${warna}" stroke-width="2.5"/>` + teksNama +
-      `<text x="${x + w / 2}" y="${cy + BH / 2 - 9}" text-anchor="middle" ` +
+      `<text x="${x + w / 2}" y="${cy + BH / 2 - 10}" text-anchor="middle" ` +
       `font-size="12.5" fill="#6b6b6b">${aman(sub)}<\/text>`;
   };
   const chip = (x, y, teks, warna) =>
@@ -2983,7 +2983,7 @@ function gambarModelMediasi() {
       `stroke="${warna}" stroke-width="2.5" ${putus ? 'stroke-dasharray="6 5"' : ''} ` +
       `marker-end="url(#panah-${warna.slice(1)})"/>`;
   };
-  let s = `<svg viewBox="0 0 720 ${tinggi}" width="100%" role="img" ` +
+  let s = `<svg viewBox="0 0 660 ${tinggi}" width="100%" role="img" ` +
     `aria-label="Diagram model mediasi ${k} X, ${k * 3 + 1} hipotesis" ` +
     `style="display:block;max-width:640px;margin:0 auto">` +
     `<defs>${[HIJAU, COKELAT, ABU].map(c =>
@@ -2999,10 +2999,10 @@ function gambarModelMediasi() {
                xY + 36, yTengah + (atas ? -BH / 2 : BH / 2),
                HIJAU, atas ? -86 : 86, false);
     // a: X -> M
-    s += panah(xX + BW, cy + (atas ? 8 : -8), xM, yTengah + (atas ? -14 : 14),
+    s += panah(xX + BW, cy + (atas ? 14 : -14), xM, yTengah + (atas ? -20 : 20),
                COKELAT, 0, false);
-    // tidak langsung: putus-putus sejajar a, sedikit bergeser
-    s += panah(xX + BW, cy + (atas ? 22 : -22), xM, yTengah + (atas ? -2 : 2),
+    // tidak langsung: putus-putus sejajar a, bergeser lebih jauh
+    s += panah(xX + BW, cy + (atas ? 30 : -30), xM, yTengah + (atas ? -4 : 4),
                ABU, 0, true);
   }
   s += panah(xM + BW, yTengah, xY, yTengah, COKELAT, 0, false);
@@ -3016,12 +3016,12 @@ function gambarModelMediasi() {
     const atas = cy <= yTengah;
     s += chip((xX + BW + xY) / 2 + 14, (cy + yTengah) / 2 + (atas ? -64 : 64),
               hDari('langsung', i), HIJAU);
-    s += chip((xX + BW + xM) / 2, (cy + yTengah) / 2 + (atas ? -16 : 16),
-              hDari('a', i), COKELAT);
-    s += chip((xX + BW + xM) / 2, (cy + yTengah) / 2 + (atas ? 18 : -18),
-              hDari('ind', i), ABU);
+    // chip a dekat kotak X, chip tidak langsung dekat kotak M, supaya
+    // tidak bertumpuk di tengah pada layar HP (14Des26).
+    s += chip(xX + BW + 24, cy + (atas ? 26 : -26), hDari('a', i), COKELAT);
+    s += chip(xM - 24, yTengah + (atas ? -26 : 26), hDari('ind', i), ABU);
   }
-  s += chip((xM + BW + xY) / 2, yTengah - 22, hDari('b', 0), COKELAT);
+  s += chip((xM + BW + xY) / 2 - 4, yTengah - 24, hDari('b', 0), COKELAT);
   return s + '<\/svg>';
 }
 
@@ -3053,7 +3053,7 @@ function bangunSliderJalur() {
     // (14Des26) Diagram model otomatis di atas ringkasan (mediasi saja;
     // varian lain menyusul pola yang sama).
     if (JALUR_AKTIF === 'mediasi') {
-      hs += `<div style="margin:2px 0 6px">${gambarModelMediasi()}<\/div>`;
+      hs += `<div style="margin:2px -10px 6px">${gambarModelMediasi()}<\/div>`;
     }
     // (14Des26) Ringkasan jumlah hipotesis di atas slider, supaya jelas
     // total H dan pembagiannya (Boss: 2X kok ada H6 dan H7).
