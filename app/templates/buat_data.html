@@ -2926,6 +2926,9 @@ function gambarModelMediasi() {
   // otomatis dari X AKTIF + nama form + daftarJalurH, jadi selalu cocok
   // dengan slider di bawahnya. Hijau = langsung (c′), cokelat = lewat
   // perantara (a, b), putus-putus abu = tidak langsung (a×b).
+  // Lebar kotak mengikuti panjang nama + padding kecil (Boss 14Des26),
+  // supaya tidak banyak ruang kosong; 1X garis a dan tidak langsung
+  // mendatar sejajar, tidak miring.
   const aktif = xAktifJalur();
   const k = aktif.length;
   const namaX = (p) => {
@@ -2940,14 +2943,6 @@ function gambarModelMediasi() {
     return j ? 'H' + j.h : '';
   };
   const HIJAU = '#167a5a', COKELAT = '#b07412', ABU = '#969696';
-  // (14Des26) Tata letak longgar untuk HP: kotak lebih sempit dan tinggi,
-  // jarak antar X besar, supaya garis dan chip H tidak bertumpuk.
-  const BW = 182, BH = 76, GAP = 48;
-  const tinggi = Math.max(k * (BH + GAP) - GAP + 84, 280);
-  const yTengah = tinggi / 2;
-  const xX = 6, xM = 258, xY = 466, wY = 188;
-  const yX = (i) => 42 + (i - 1) * (BH + GAP) + BH / 2 +
-    Math.max(0, (tinggi - 84 - (k * (BH + GAP) - GAP)) / 2);
   const bungkus = (teks) => {
     // nama variabel -> 2 baris seimbang bila lebih dari satu kata
     // (Boss: "Keputusan Pembelian" jadi Keputusan / Pembelian).
@@ -2962,15 +2957,33 @@ function gambarModelMediasi() {
     return [kata.slice(0, potong).join(' '), kata.slice(potong).join(' ')]
       .map(b => b.length > 17 ? b.slice(0, 16) + '…' : b);
   };
-  const kotak = (x, cy, w, nama, sub, warna) => {
+  // geometri kotak: lebar mengikuti baris nama terpanjang + padding
+  const buatKotak = (cx, cy, nama, sub, warna) => {
     const baris = bungkus(nama);
-    const teksNama = baris.map((b, i) =>
-      `<text x="${x + w / 2}" y="${cy - 12 + i * 21 - (baris.length - 1) * 10}" ` +
-      `text-anchor="middle" font-size="16.5" font-weight="700" fill="#232323">${aman(b)}<\/text>`).join('');
-    return `<rect x="${x}" y="${cy - BH / 2}" width="${w}" height="${BH}" rx="14" ` +
-      `fill="#fff" stroke="${warna}" stroke-width="2.5"/>` + teksNama +
-      `<text x="${x + w / 2}" y="${cy + BH / 2 - 10}" text-anchor="middle" ` +
-      `font-size="12.5" fill="#6b6b6b">${aman(sub)}<\/text>`;
+    const terpanjang = Math.max(...baris.map(b => b.length), sub.length);
+    const w = Math.max(104, Math.min(178, terpanjang * 10 + 32));
+    const h = baris.length > 1 ? 74 : 60;
+    return {cx, cy, w, h, x: cx - w / 2, kanan: cx + w / 2,
+            atas: cy - h / 2, bawah: cy + h / 2, baris, sub, warna};
+  };
+  const PITCH = 122;
+  const tinggi = Math.max(k * PITCH - (PITCH - 74) + 92, 272);
+  const yTengah = tinggi / 2;
+  const yX = (i) => yTengah + (i - (k + 1) / 2) * PITCH;
+  const kotakX = [];
+  for (let i = 1; i <= k; i++) {
+    kotakX.push(buatKotak(94, yX(i), namaX(i), '(X' + aktif[i - 1] + ')', HIJAU));
+  }
+  const kotakM = buatKotak(280, yTengah, namaM, '(M, perantara)', COKELAT);
+  const kotakY = buatKotak(466, yTengah, namaY, '(Y)', HIJAU);
+  const gambarKotak = (b) => {
+    const teksNama = b.baris.map((t, i) =>
+      `<text x="${b.cx}" y="${b.cy - 12 + i * 21 - (b.baris.length - 1) * 10}" ` +
+      `text-anchor="middle" font-size="17.5" font-weight="700" fill="#232323">${aman(t)}<\/text>`).join('');
+    return `<rect x="${b.x}" y="${b.atas}" width="${b.w}" height="${b.h}" rx="14" ` +
+      `fill="#fff" stroke="${b.warna}" stroke-width="2.5"/>` + teksNama +
+      `<text x="${b.cx}" y="${b.bawah - 10}" text-anchor="middle" ` +
+      `font-size="12.5" fill="#6b6b6b">${aman(b.sub)}<\/text>`;
   };
   const chip = (x, y, teks, warna) =>
     `<g><rect x="${x - 21}" y="${y - 13}" width="42" height="26" rx="8" fill="#fff" ` +
@@ -2983,7 +2996,7 @@ function gambarModelMediasi() {
       `stroke="${warna}" stroke-width="2.5" ${putus ? 'stroke-dasharray="6 5"' : ''} ` +
       `marker-end="url(#panah-${warna.slice(1)})"/>`;
   };
-  let s = `<svg viewBox="0 0 660 ${tinggi}" width="100%" role="img" ` +
+  let s = `<svg viewBox="0 0 560 ${tinggi}" width="100%" role="img" ` +
     `aria-label="Diagram model mediasi ${k} X, ${k * 3 + 1} hipotesis" ` +
     `style="display:block;max-width:640px;margin:0 auto">` +
     `<defs>${[HIJAU, COKELAT, ABU].map(c =>
@@ -2992,36 +3005,46 @@ function gambarModelMediasi() {
       `<path d="M 0 0 L 10 5 L 0 10 z" fill="${c}"/><\/marker>`).join('')}<\/defs>`;
   // panah dulu, kotak sesudahnya supaya ujung panah tertutup rapi
   for (let i = 1; i <= k; i++) {
-    const cy = yX(i);
-    const atas = cy <= yTengah;
+    const b = kotakX[i - 1];
+    const atas = b.cy <= yTengah;
     // c′ langsung X -> Y, lengkung menjauhi tengah
-    s += panah(xX + BW - 30, cy + (atas ? -BH / 2 : BH / 2),
-               xY + 36, yTengah + (atas ? -BH / 2 : BH / 2),
-               HIJAU, atas ? -86 : 86, false);
-    // a: X -> M
-    s += panah(xX + BW, cy + (atas ? 14 : -14), xM, yTengah + (atas ? -20 : 20),
-               COKELAT, 0, false);
-    // tidak langsung: putus-putus sejajar a, bergeser lebih jauh
-    s += panah(xX + BW, cy + (atas ? 30 : -30), xM, yTengah + (atas ? -4 : 4),
-               ABU, 0, true);
+    s += panah(b.cx + b.w / 4, atas ? b.atas : b.bawah,
+               kotakY.cx - kotakY.w / 4, atas ? kotakY.atas : kotakY.bawah,
+               HIJAU, atas ? -84 : 84, false);
+    if (k === 1) {
+      // 1X: a dan tidak langsung mendatar sejajar (Boss: jangan miring)
+      s += panah(b.kanan, yTengah - 15, kotakM.x, yTengah - 15, COKELAT, 0, false);
+      s += panah(b.kanan, yTengah + 15, kotakM.x, yTengah + 15, ABU, 0, true);
+    } else {
+      s += panah(b.kanan, b.cy + (atas ? 14 : -14),
+                 kotakM.x, yTengah + (atas ? -20 : 20), COKELAT, 0, false);
+      s += panah(b.kanan, b.cy + (atas ? 30 : -30),
+                 kotakM.x, yTengah + (atas ? -4 : 4), ABU, 0, true);
+    }
   }
-  s += panah(xM + BW, yTengah, xY, yTengah, COKELAT, 0, false);
+  s += panah(kotakM.kanan, yTengah, kotakY.x, yTengah, COKELAT, 0, false);
+  kotakX.forEach(b => { s += gambarKotak(b); });
+  s += gambarKotak(kotakM) + gambarKotak(kotakY);
   for (let i = 1; i <= k; i++) {
-    s += kotak(xX, yX(i), BW, namaX(i), '(X' + aktif[i - 1] + ')', HIJAU);
-  }
-  s += kotak(xM, yTengah, BW, namaM, '(M, perantara)', COKELAT);
-  s += kotak(xY, yTengah, wY, namaY, '(Y)', HIJAU);
-  for (let i = 1; i <= k; i++) {
-    const cy = yX(i);
-    const atas = cy <= yTengah;
-    s += chip((xX + BW + xY) / 2 + 14, (cy + yTengah) / 2 + (atas ? -64 : 64),
+    const b = kotakX[i - 1];
+    const atas = b.cy <= yTengah;
+    s += chip((b.cx + kotakY.cx) / 2 + 12,
+              (b.cy + yTengah) / 2 + (atas ? -62 : 62),
               hDari('langsung', i), HIJAU);
-    // chip a dekat kotak X, chip tidak langsung dekat kotak M, supaya
-    // tidak bertumpuk di tengah pada layar HP (14Des26).
-    s += chip(xX + BW + 24, cy + (atas ? 26 : -26), hDari('a', i), COKELAT);
-    s += chip(xM - 24, yTengah + (atas ? -26 : 26), hDari('ind', i), ABU);
+    if (k === 1) {
+      const tengahCelah = (b.kanan + kotakM.x) / 2;
+      s += chip(tengahCelah, yTengah - 36, hDari('a', i), COKELAT);
+      s += chip(tengahCelah, yTengah + 36, hDari('ind', i), ABU);
+    } else {
+      // chip a dan tidak langsung bertumpuk rapi di celah X-M:
+      // a di sisi luar, tidak langsung di sisi dalam (14Des26).
+      const tengahCelah = (b.kanan + kotakM.x) / 2;
+      const tengahY = (b.cy + yTengah) / 2;
+      s += chip(tengahCelah, tengahY + (atas ? -17 : 17), hDari('a', i), COKELAT);
+      s += chip(tengahCelah, tengahY + (atas ? 17 : -17), hDari('ind', i), ABU);
+    }
   }
-  s += chip((xM + BW + xY) / 2 - 4, yTengah - 24, hDari('b', 0), COKELAT);
+  s += chip((kotakM.kanan + kotakY.x) / 2 - 2, yTengah - 24, hDari('b', 0), COKELAT);
   return s + '<\/svg>';
 }
 
