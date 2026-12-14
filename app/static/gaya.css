@@ -524,6 +524,12 @@ footer.kaki {
 @media (min-width: 901px) {
   #grid-dua.mode-jalur #panel-jalur { grid-column: 2; grid-row: 1; }
   #grid-dua.mode-manova #panel-manova { grid-column: 1 / -1; }
+  /* (14Des26) PC mode jalur: kartu kanan (koefisien + diagram model)
+     diperlebar, setelan kiri menyempit, supaya garis diagram tidak
+     mepet padahal ruang PC lebar (Boss 14Des26). */
+  #grid-dua.mode-jalur {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.7fr) !important;
+  }
 }
 
 /* Grid 2 kolom (setelan|hasil) menumpuk jadi 1 kolom */

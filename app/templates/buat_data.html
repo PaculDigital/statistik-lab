@@ -2972,10 +2972,10 @@ function gambarModelMediasi() {
   const yX = (i) => yTengah + (i - (k + 1) / 2) * PITCH;
   const kotakX = [];
   for (let i = 1; i <= k; i++) {
-    kotakX.push(buatKotak(94, yX(i), namaX(i), '(X' + aktif[i - 1] + ')', HIJAU));
+    kotakX.push(buatKotak(100, yX(i), namaX(i), '(X' + aktif[i - 1] + ')', HIJAU));
   }
-  const kotakM = buatKotak(280, yTengah, namaM, '(M, perantara)', COKELAT);
-  const kotakY = buatKotak(466, yTengah, namaY, '(Y)', HIJAU);
+  const kotakM = buatKotak(300, yTengah, namaM, '(M, perantara)', COKELAT);
+  const kotakY = buatKotak(500, yTengah, namaY, '(Y)', HIJAU);
   const gambarKotak = (b) => {
     const teksNama = b.baris.map((t, i) =>
       `<text x="${b.cx}" y="${b.cy - 12 + i * 21 - (b.baris.length - 1) * 10}" ` +
@@ -2996,9 +2996,9 @@ function gambarModelMediasi() {
       `stroke="${warna}" stroke-width="2.5" ${putus ? 'stroke-dasharray="6 5"' : ''} ` +
       `marker-end="url(#panah-${warna.slice(1)})"/>`;
   };
-  let s = `<svg viewBox="0 0 560 ${tinggi}" width="100%" role="img" ` +
+  let s = `<svg viewBox="0 0 600 ${tinggi}" width="100%" role="img" ` +
     `aria-label="Diagram model mediasi ${k} X, ${k * 3 + 1} hipotesis" ` +
-    `style="display:block;max-width:640px;margin:0 auto">` +
+    `style="display:block;max-width:740px;margin:0 auto">` +
     `<defs>${[HIJAU, COKELAT, ABU].map(c =>
       `<marker id="panah-${c.slice(1)}" viewBox="0 0 10 10" refX="8" refY="5" ` +
       `markerWidth="6" markerHeight="6" orient="auto-start-reverse">` +
