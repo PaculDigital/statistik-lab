@@ -356,6 +356,258 @@ async def api_status():
             'versi': 'fase1'}
 
 
+# Kartu demografi baku terkunci 20 Des 2026 (tiga keluarga responden).
+# Sumber kebenaran: demografi-baku-terkunci.md kategori 3. Ubah di sini
+# hanya bila Boss mengubah kuncinya.
+KARTU_DEMOGRAFI = {
+    'A': {
+        'keluarga': 'A',
+        'untuk': 'Pemilik atau pengelola UMKM',
+        'butir': [
+            {'nama': 'Jenis kelamin', 'jenis': 'pilihan',
+             'pilihan': ['Laki-laki', 'Perempuan']},
+            {'nama': 'Usia', 'jenis': 'pilihan',
+             'pilihan': ['Di bawah 25 tahun', '25 sampai 34 tahun',
+                         '35 sampai 44 tahun', '45 sampai 54 tahun',
+                         '55 tahun ke atas']},
+            {'nama': 'Pendidikan terakhir', 'jenis': 'pilihan',
+             'pilihan': ['SD atau sederajat', 'SMP atau sederajat',
+                         'SMA atau sederajat', 'Diploma', 'Sarjana',
+                         'Pascasarjana']},
+            {'nama': 'Jenis usaha', 'jenis': 'pilihan',
+             'pilihan': ['Kuliner', 'Fesyen', 'Kerajinan', 'Ritel',
+                         'Jasa', 'Manufaktur ringan', 'Lainnya']},
+            {'nama': 'Lama usaha berjalan', 'jenis': 'pilihan',
+             'pilihan': ['Kurang dari 1 tahun', '1 sampai 3 tahun',
+                         '4 sampai 6 tahun', '7 sampai 10 tahun',
+                         'Lebih dari 10 tahun']},
+            {'nama': 'Jumlah karyawan', 'jenis': 'pilihan',
+             'pilihan': ['1 sampai 4 orang', '5 sampai 9 orang',
+                         '10 sampai 19 orang', '20 sampai 49 orang',
+                         '50 orang ke atas']},
+            {'nama': 'Omzet per bulan', 'jenis': 'pilihan',
+             'pilihan': ['Kurang dari Rp10 juta',
+                         'Rp10 juta sampai kurang dari Rp25 juta',
+                         'Rp25 juta sampai kurang dari Rp50 juta',
+                         'Rp50 juta sampai kurang dari Rp100 juta',
+                         'Rp100 juta ke atas']},
+            {'nama': 'Kecamatan lokasi usaha', 'jenis': 'isian_singkat',
+             'pilihan': []},
+            {'nama': 'Kanal digital yang dipakai usaha',
+             'jenis': 'pilihan_banyak',
+             'pilihan': ['Media sosial', 'Marketplace', 'WhatsApp Business',
+                         'Aplikasi pesan antar', 'Situs web',
+                         'Belum memakai kanal digital']},
+        ],
+    },
+    'B': {
+        'keluarga': 'B',
+        'untuk': 'Pelanggan, konsumen, atau pengunjung',
+        'butir': [
+            {'nama': 'Jenis kelamin', 'jenis': 'pilihan',
+             'pilihan': ['Laki-laki', 'Perempuan']},
+            {'nama': 'Usia', 'jenis': 'pilihan',
+             'pilihan': ['Di bawah 20 tahun', '20 sampai 29 tahun',
+                         '30 sampai 39 tahun', '40 sampai 49 tahun',
+                         '50 tahun ke atas']},
+            {'nama': 'Pendidikan terakhir', 'jenis': 'pilihan',
+             'pilihan': ['SD atau sederajat', 'SMP atau sederajat',
+                         'SMA atau sederajat', 'Diploma', 'Sarjana',
+                         'Pascasarjana']},
+            {'nama': 'Pekerjaan', 'jenis': 'pilihan',
+             'pilihan': ['Pelajar atau mahasiswa', 'Karyawan swasta',
+                         'Pegawai negeri', 'Wirausaha', 'Ibu rumah tangga',
+                         'Lainnya']},
+            {'nama': 'Penghasilan per bulan', 'jenis': 'pilihan',
+             'pilihan': ['Kurang dari Rp3 juta',
+                         'Rp3 juta sampai kurang dari Rp5 juta',
+                         'Rp5 juta sampai kurang dari Rp10 juta',
+                         'Rp10 juta ke atas']},
+            {'nama': 'Domisili', 'jenis': 'pilihan',
+             'pilihan': ['Kota Bekasi', 'Kabupaten Bekasi', 'Jakarta',
+                         'Bogor', 'Depok', 'Tangerang', 'Lainnya']},
+            {'nama': 'Frekuensi membeli atau berkunjung dalam 6 bulan '
+                     'terakhir', 'jenis': 'pilihan',
+             'pilihan': ['1 kali', '2 sampai 3 kali', '4 sampai 6 kali',
+                         'Lebih dari 6 kali']},
+        ],
+    },
+    'C': {
+        'keluarga': 'C',
+        'untuk': 'Karyawan atau guru',
+        'butir': [
+            {'nama': 'Jenis kelamin', 'jenis': 'pilihan',
+             'pilihan': ['Laki-laki', 'Perempuan']},
+            {'nama': 'Usia', 'jenis': 'pilihan',
+             'pilihan': ['Di bawah 25 tahun', '25 sampai 34 tahun',
+                         '35 sampai 44 tahun', '45 sampai 54 tahun',
+                         '55 tahun ke atas']},
+            {'nama': 'Pendidikan terakhir', 'jenis': 'pilihan',
+             'pilihan': ['SMA atau sederajat', 'Diploma', 'Sarjana',
+                         'Pascasarjana']},
+            {'nama': 'Lama bekerja di tempat sekarang', 'jenis': 'pilihan',
+             'pilihan': ['Kurang dari 1 tahun', '1 sampai 3 tahun',
+                         '4 sampai 6 tahun', '7 sampai 10 tahun',
+                         'Lebih dari 10 tahun']},
+            {'nama': 'Jabatan atau peran', 'jenis': 'isian_singkat',
+             'pilihan': []},
+            {'nama': 'Penghasilan per bulan', 'jenis': 'pilihan',
+             'pilihan': ['Kurang dari Rp3 juta',
+                         'Rp3 juta sampai kurang dari Rp5 juta',
+                         'Rp5 juta sampai kurang dari Rp10 juta',
+                         'Rp10 juta ke atas']},
+            {'nama': 'Kecamatan lokasi kerja', 'jenis': 'isian_singkat',
+             'pilihan': []},
+        ],
+    },
+}
+
+# Model penelitian yang dikenal endpoint butir: peran variabelnya.
+MODEL_BUTIR = {
+    'klasik': {'nama': 'Klasik (regresi)', 'perantara': 0, 'moderator': 0},
+    'mediasi': {'nama': 'Mediasi satu perantara', 'perantara': 1,
+                'moderator': 0},
+    'mediasi-paralel': {'nama': 'Mediasi dua perantara paralel',
+                        'perantara': 2, 'moderator': 0},
+    'mediasi-berjenjang': {'nama': 'Mediasi dua perantara berjenjang',
+                           'perantara': 2, 'moderator': 0},
+    'moderasi': {'nama': 'Moderasi', 'perantara': 0, 'moderator': 1},
+    'gabungan': {'nama': 'Mediasi termoderasi (gabungan)', 'perantara': 1,
+                 'moderator': 1},
+}
+
+
+@app.get('/api/info')
+async def api_info():
+    """Daftar endpoint API Statistik Lab untuk agen dan aplikasi lain."""
+    return {
+        'app': 'Penelitian STATISTIK Lab.',
+        'endpoint': [
+            {'metode': 'GET', 'jalur': '/api/status',
+             'guna': 'Status aplikasi dan AI.'},
+            {'metode': 'GET', 'jalur': '/api/info',
+             'guna': 'Daftar endpoint ini.'},
+            {'metode': 'GET', 'jalur': '/api/demografi/kartu',
+             'guna': 'Kartu demografi baku tiga keluarga responden. '
+                     'Tambah ?keluarga=A, B, atau C untuk satu keluarga.'},
+            {'metode': 'POST', 'jalur': '/api/butir/hitung',
+             'guna': 'Hitung jumlah butir pertanyaan dan rekomendasi '
+                     'responden dari model dan jumlah X.'},
+            {'metode': 'POST', 'jalur': '/api/buat-data',
+             'guna': 'Buat data klasik regresi.'},
+            {'metode': 'POST', 'jalur': '/api/buat-data/jalur',
+             'guna': 'Buat data jalur mediasi, moderasi, gabungan.'},
+            {'metode': 'POST', 'jalur': '/api/manova/buat',
+             'guna': 'Buat data beda kelompok MANOVA.'},
+            {'metode': 'POST', 'jalur': '/api/diagnosis/unggah',
+             'guna': 'Unggah data lapangan untuk diperiksa.'},
+            {'metode': 'POST', 'jalur': '/api/diagnosis/periksa',
+             'guna': 'Periksa data lapangan yang sudah diunggah.'},
+            {'metode': 'POST', 'jalur': '/api/pls/artikel',
+             'guna': 'Hitung PLS-SEM lengkap dari CSV untuk artikel.'},
+            {'metode': 'POST', 'jalur': '/api/kualitatif/saran',
+             'guna': 'Saran AI modul kualitatif.'},
+            {'metode': 'GET', 'jalur': '/api/unduh',
+             'guna': 'Unduh data hasil buat data (CSV atau XLSX).'},
+        ],
+        'model_butir': sorted(MODEL_BUTIR),
+    }
+
+
+@app.get('/api/demografi/kartu')
+async def api_kartu_demografi(keluarga: str = ''):
+    """Kartu demografi baku terkunci: A pemilik UMKM, B pelanggan atau
+    pengunjung, C karyawan atau guru. Tanpa parameter, semua keluarga."""
+    kunci = (keluarga or '').strip().upper()
+    if kunci:
+        if kunci not in KARTU_DEMOGRAFI:
+            return JSONResponse(
+                {'detail': 'Keluarga harus A, B, atau C.'}, status_code=400)
+        kartu = KARTU_DEMOGRAFI[kunci]
+        return {'terkunci': '20 Desember 2026', 'kartu': [kartu],
+                'jumlah_butir_demografi': len(kartu['butir'])}
+    return {'terkunci': '20 Desember 2026',
+            'kartu': [KARTU_DEMOGRAFI[k] for k in ('A', 'B', 'C')],
+            'jumlah_butir_demografi': {
+                k: len(KARTU_DEMOGRAFI[k]['butir']) for k in ('A', 'B', 'C')}}
+
+
+@app.post('/api/butir/hitung')
+async def api_hitung_butir(payload: dict):
+    """Hitung jumlah butir pertanyaan dari model penelitian.
+
+    Badan: {"model": "mediasi", "jumlah_x": 2,
+            "butir_per_variabel": {"x": 6, "m": 6, "y": 5},
+            "keluarga_demografi": "A"}
+    butir_per_variabel boleh kosong, bawaan 5 butir per variabel.
+    keluarga_demografi boleh kosong; bila diisi, butir demografi
+    keluarga itu ikut dihitung terpisah dari butir pernyataan.
+    """
+    model = str(payload.get('model') or 'mediasi').strip().lower()
+    if model not in MODEL_BUTIR:
+        return JSONResponse(
+            {'detail': 'Model tidak dikenal. Pilihan: '
+                       + ', '.join(sorted(MODEL_BUTIR)) + '.'},
+            status_code=400)
+    try:
+        jumlah_x = int(payload.get('jumlah_x') or 1)
+    except (TypeError, ValueError):
+        jumlah_x = 0
+    if jumlah_x < 1 or jumlah_x > 8:
+        return JSONResponse(
+            {'detail': 'jumlah_x harus 1 sampai 8.'}, status_code=400)
+    bpv = payload.get('butir_per_variabel') or {}
+    if not isinstance(bpv, dict):
+        return JSONResponse(
+            {'detail': 'butir_per_variabel harus objek, misalnya '
+                       '{"x": 6, "m": 6, "y": 5}.'}, status_code=400)
+
+    def _butir(kunci):
+        try:
+            nilai = int(bpv.get(kunci) or 5)
+        except (TypeError, ValueError):
+            nilai = 5
+        return max(2, min(15, nilai))
+
+    info = MODEL_BUTIR[model]
+    variabel = []
+    for i in range(1, jumlah_x + 1):
+        variabel.append({'peran': 'X' + str(i), 'butir': _butir('x')})
+    for i in range(1, info['perantara'] + 1):
+        nama = 'M' if info['perantara'] == 1 else 'M' + str(i)
+        variabel.append({'peran': nama, 'butir': _butir('m')})
+    if info['moderator']:
+        variabel.append({'peran': 'Z', 'butir': _butir('z')})
+    variabel.append({'peran': 'Y', 'butir': _butir('y')})
+    total_pernyataan = sum(v['butir'] for v in variabel)
+
+    keluarga = str(payload.get('keluarga_demografi') or '').strip().upper()
+    butir_demografi = 0
+    if keluarga:
+        if keluarga not in KARTU_DEMOGRAFI:
+            return JSONResponse(
+                {'detail': 'keluarga_demografi harus A, B, atau C.'},
+                status_code=400)
+        butir_demografi = len(KARTU_DEMOGRAFI[keluarga]['butir'])
+
+    return {
+        'model': model,
+        'nama_model': info['nama'],
+        'jumlah_x': jumlah_x,
+        'variabel': variabel,
+        'total_butir_pernyataan': total_pernyataan,
+        'butir_demografi': butir_demografi,
+        'total_butir_kuesioner': total_pernyataan + butir_demografi,
+        'rekomendasi_responden': {
+            'minimum': max(100, total_pernyataan * 5),
+            'ideal': max(150, total_pernyataan * 10),
+            'dasar': 'Patokan Boss: minimum 100, ideal 150 responden; '
+                     'bila butir banyak, 5 sampai 10 kali jumlah butir '
+                     'pernyataan.',
+        },
+    }
+
+
 @app.post('/api/ai')
 async def api_ai(payload: dict):
     return {'ai_aktif': set_ai(bool(payload.get('aktif')))}
