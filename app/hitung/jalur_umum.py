@@ -183,5 +183,142 @@ def analisis_jalur_umum(df: pd.DataFrame, persamaan: list[dict],
         b = efek_rantai(k['jalur'], g)
         kond.append({'nama': k['nama'], 'b': float(b)})
 
+    # ── 3. indeks mediasi termoderasi (ala SmartPLS 4.1.2.4) ──────────
+    # Pengaruh tak langsung ditulis sebagai polinomial terhadap moderator:
+    # tiap sisi rantai berbentuk b0 + b1*Z (+ b2*W), hasil kalinya
+    # polinomial. Indeks = turunan polinomial itu:
+    #   - mediasi termoderasi          : turunan thd satu-satunya moderator
+    #     (jalur a: ia*b ; jalur b: a*ib ; rantai panjang: hasil kali
+    #     koefisien lain dikali koefisien interaksi).
+    #   - mediasi termoderasi bersyarat: turunan thd satu moderator yang
+    #     dinilai pada tingkat moderator lain (-1/0/+1 SD), untuk model
+    #     dua moderator atau satu moderator di kedua jalur.
+    #   - mediasi termoderasi ganda    : turunan silang (dua moderator:
+    #     ia*ib ; satu moderator di kedua jalur: 2*ia*ib, yaitu perubahan
+    #     indeks bersyarat per 1 SD moderator).
+    # Bootstrap memakai urutan resample yang sama (seed sama) dengan
+    # pengaruh tak langsung, supaya selangnya konsisten.
+    peta_penuh = {(eq['target'], k['nama']): k['b']
+                  for eq in hasil_eq for k in eq['koef']}
+
+    def peta_boot(idx):
+        peta = {}
+        for eq in hasil_eq:
+            pred = [k['nama'] for k in eq['koef'] if not k['interaksi']]
+            its = []
+            for k in eq['koef']:
+                if k['interaksi']:
+                    x_, z_ = k['nama'].split('×')
+                    its.append({'x': x_, 'z': z_})
+            cols, nm = [], []
+            for c in pred:
+                cols.append(_std(arr[c][idx])); nm.append(c)
+            for it in its:
+                cols.append(_std(arr[it['x']][idx])
+                            * _std(arr[it['z']][idx]))
+                nm.append(f"{it['x']}×{it['z']}")
+            rb = _reg(_std(arr[eq['target']][idx]),
+                      np.column_stack(cols))
+            for nama_k, b_k in zip(nm, rb['b']):
+                peta[(eq['target'], nama_k)] = float(b_k)
+        return peta
+
+    def polinomial(peta, jalur):
+        poli = {(): 1.0}
+        for a, b_ in zip(jalur[:-1], jalur[1:]):
+            bentuk = {(): peta.get((b_, a), float('nan'))}
+            eq = next(e for e in hasil_eq if e['target'] == b_)
+            for k in eq['koef']:
+                if k['interaksi']:
+                    x_, z_ = k['nama'].split('×')
+                    if x_ == a:
+                        bentuk[(z_,)] = peta.get((b_, k['nama']), 0.0)
+            hasil = {}
+            for mon1, c1 in poli.items():
+                for mon2, c2 in bentuk.items():
+                    mon = tuple(sorted(mon1 + mon2))
+                    hasil[mon] = hasil.get(mon, 0.0) + c1 * c2
+            poli = hasil
+        return poli
+
+    def turunan(poli, z):
+        hasil = {}
+        for mon, c in poli.items():
+            if z in mon:
+                sisa = list(mon)
+                sisa.remove(z)
+                kunci = tuple(sisa)
+                hasil[kunci] = hasil.get(kunci, 0.0) + c * mon.count(z)
+        return hasil
+
+    def nilai_poli(poli, nilai):
+        total = 0.0
+        for mon, c in poli.items():
+            suku = c
+            for z in mon:
+                suku *= nilai.get(z, 0.0)
+            total += suku
+        return total
+
+    indeks = []
+    for r in rantai:
+        poli = polinomial(peta_penuh, r['jalur'])
+        moderator = []
+        for mon in poli:
+            for z in mon:
+                if z not in moderator:
+                    moderator.append(z)
+        if not moderator:
+            continue
+        derajat = max(len(mon) for mon in poli)
+        spek = []  # (jenis, moderator, nilai_lain, fungsi polinomial)
+        if len(moderator) == 1 and derajat == 1:
+            z = moderator[0]
+            spek.append(('mediasi-termoderasi', z, {},
+                         lambda pl, z=z: nilai_poli(turunan(pl, z), {})))
+        elif len(moderator) == 1:
+            z = moderator[0]
+            for tingkat in (-1.0, 0.0, 1.0):
+                spek.append(('mediasi-termoderasi-bersyarat', z,
+                             {z: tingkat},
+                             lambda pl, z=z, t=tingkat:
+                             nilai_poli(turunan(pl, z), {z: t})))
+            spek.append(('mediasi-termoderasi-ganda', z, {},
+                         lambda pl, z=z:
+                         nilai_poli(turunan(turunan(pl, z), z), {})))
+        else:
+            for z in moderator:
+                lain = [w for w in moderator if w != z]
+                for tingkat in (-1.0, 0.0, 1.0):
+                    nilai_lain = {w: tingkat for w in lain}
+                    spek.append(('mediasi-termoderasi-bersyarat', z,
+                                 nilai_lain,
+                                 lambda pl, z=z, nl=nilai_lain:
+                                 nilai_poli(turunan(pl, z), nl)))
+            z1, z2 = moderator[0], moderator[1]
+            spek.append(('mediasi-termoderasi-ganda', z1, {z2: None},
+                         lambda pl, z1=z1, z2=z2:
+                         nilai_poli(turunan(turunan(pl, z1), z2), {})))
+        # peta koefisien tiap resample dihitung sekali, dipakai semua indeks
+        rng = np.random.default_rng(seed)
+        base = np.arange(n)
+        peta_resample = [peta_boot(rng.choice(base, n, replace=True))
+                         for _ in range(n_boot)]
+        poli_resample = [polinomial(pb, r['jalur'])
+                         for pb in peta_resample]
+        for jenis, z, nilai_lain, fungsi in spek:
+            b = float(fungsi(poli))
+            vals = np.array([fungsi(pl) for pl in poli_resample])
+            lo, hi = np.percentile(vals, [2.5, 97.5])
+            indeks.append({
+                'jenis': jenis, 'rantai': r['nama'], 'moderator': z,
+                'lain': {k: v for k, v in nilai_lain.items()
+                         if v is not None},
+                'b': b, 'lo': float(lo), 'hi': float(hi),
+                'signifikan': bool((lo > 0 and hi > 0)
+                                   or (lo < 0 and hi < 0)),
+            })
+
     return {'boleh': True, 'n': n, 'persamaan': hasil_eq,
-            'tak_langsung': tak_langsung, 'kondisional': kond}
+            'tak_langsung': tak_langsung, 'kondisional': kond,
+            'indeks_mediasi': indeks}

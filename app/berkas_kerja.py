@@ -323,8 +323,106 @@ def _uji_f_persamaan(df, persamaan):
 #     (produksi: kolom 13 vs pratinjau 11 — tidak sejajar).
 # ═══════════════════════════════════════════════════════════════════════
 
-_DEMO_LABEL = {'usia': 'Usia', 'gender': 'Gender',
-               'pendidikan': 'Pendidikan', 'pekerjaan': 'Pekerjaan'}
+# Kolom demografi baku (19Des26, perintah Bos): dipilih dari dropdown,
+# bisa ditambah/dikurangi, kategori rentang realistis, sebaran berbobot
+# (tidak rata). Kunci lama 'gender' tetap diterima sebagai alias.
+# format: kunci -> (label tampil, [kategori], [bobot sebaran])
+_DEMO_BAKU = {
+    'jenis_kelamin': ('Jenis Kelamin',
+                      ['Laki-laki', 'Perempuan'], [0.52, 0.48]),
+    'usia': ('Usia',
+             ['Di bawah 25 tahun', '25-34 tahun', '35-44 tahun',
+              '45-54 tahun', '55 tahun ke atas'],
+             [0.12, 0.34, 0.30, 0.16, 0.08]),
+    'pendidikan': ('Pendidikan Terakhir',
+                   ['SD atau sederajat', 'SMP atau sederajat',
+                    'SMA atau sederajat', 'Diploma', 'Sarjana',
+                    'Pascasarjana'],
+                   [0.06, 0.14, 0.38, 0.12, 0.24, 0.06]),
+    'pekerjaan': ('Pekerjaan',
+                  ['Pelajar/Mahasiswa', 'Karyawan Swasta', 'Pegawai Negeri',
+                   'Wiraswasta', 'Ibu Rumah Tangga', 'Lainnya'],
+                  [0.18, 0.34, 0.10, 0.22, 0.10, 0.06]),
+    'jenis_usaha': ('Jenis Usaha',
+                    ['Kuliner', 'Fesyen', 'Kerajinan', 'Ritel', 'Jasa',
+                     'Manufaktur Ringan', 'Lainnya'],
+                    [0.34, 0.16, 0.08, 0.18, 0.14, 0.04, 0.06]),
+    'lama_usaha': ('Lama Usaha',
+                   ['Kurang dari 1 tahun', '1-3 tahun', '4-6 tahun',
+                    '7-10 tahun', 'Lebih dari 10 tahun'],
+                   [0.14, 0.34, 0.26, 0.15, 0.11]),
+    'jumlah_karyawan': ('Jumlah Karyawan',
+                        ['1-4 orang', '5-9 orang', '10-19 orang',
+                         '20-49 orang', '50 orang ke atas'],
+                        [0.46, 0.28, 0.15, 0.08, 0.03]),
+    'omzet': ('Omzet per Bulan',
+              ['Kurang dari Rp10 juta', 'Rp10-25 juta', 'Rp25-50 juta',
+               'Rp50-100 juta', 'Rp100 juta ke atas'],
+              [0.45, 0.30, 0.15, 0.07, 0.03]),
+    'kecamatan': ('Kecamatan',
+                  ['Bekasi Utara', 'Bekasi Timur', 'Bekasi Selatan',
+                   'Bekasi Barat', 'Pondok Gede', 'Jatiasih',
+                   'Bantargebang', 'Mustikajaya', 'Rawalumbu',
+                   'Pondok Melati', 'Medansatria', 'Jatisampurna'],
+                  [0.14, 0.12, 0.11, 0.11, 0.09, 0.08,
+                   0.05, 0.07, 0.08, 0.05, 0.06, 0.04]),
+    'kanal_digital': ('Kanal Digital',
+                      ['Media Sosial', 'Marketplace', 'WhatsApp Business',
+                       'Aplikasi Pesan Antar', 'Situs Web',
+                       'Belum Memakai Kanal Digital'],
+                      [0.34, 0.20, 0.22, 0.10, 0.05, 0.09]),
+}
+_DEMO_ALIAS = {'gender': 'jenis_kelamin'}
+_DEMO_LABEL = {k: v[0] for k, v in _DEMO_BAKU.items()}
+_DEMO_LABEL['gender'] = _DEMO_BAKU['jenis_kelamin'][0]
+_DEMO_MAKS_KOLOM = 15
+_DEMO_MAKS_KHUSUS = 5
+
+
+def _demo_bersih_teks(v, maks):
+    """Teks nama/kategori kolom khusus: rapikan, batasi, buang penanda
+    berbahaya untuk berkas unduhan (koma, titik koma, baris baru, kutip)."""
+    t = ' '.join(str(v or '').split())
+    for c in ',;\n\r"\'=<>{}':
+        t = t.replace(c, ' ')
+    t = ' '.join(t.split())
+    return t[:maks].strip()
+
+
+def _demo_khusus(addon):
+    """Kolom demografi khusus tema dari klien -> [(label, [kategori])].
+
+    Bentuk kiriman: addon['demografi_khusus'] =
+    [{'nama': 'Lama Mengajar', 'kategori': ['Kurang 1 tahun', ...]}].
+    Nama wajib unik dan tidak menabrak label baku/kolom data, kategori
+    minimal 2, dibatasi jumlah dan panjangnya."""
+    mentah = addon.get('demografi_khusus') or []
+    if not isinstance(mentah, list):
+        return []
+    label_baku = {v[0].lower() for v in _DEMO_BAKU.values()}
+    hasil, terlihat = [], set()
+    for entri in mentah[:_DEMO_MAKS_KHUSUS]:
+        if not isinstance(entri, dict):
+            continue
+        nama = _demo_bersih_teks(entri.get('nama'), 40)
+        if not nama or nama.lower() in label_baku or nama.lower() in terlihat:
+            continue
+        kat_mentah = entri.get('kategori') or []
+        if isinstance(kat_mentah, str):
+            kat_mentah = kat_mentah.split(',')
+        if not isinstance(kat_mentah, list):
+            continue
+        kategori, kat_terlihat = [], set()
+        for k in kat_mentah[:12]:
+            kk = _demo_bersih_teks(k, 60)
+            if kk and kk.lower() not in kat_terlihat:
+                kategori.append(kk)
+                kat_terlihat.add(kk.lower())
+        if len(kategori) < 2:
+            continue
+        hasil.append((nama, kategori))
+        terlihat.add(nama.lower())
+    return hasil
 # kunci jalur dari klien (huruf kecil) -> kode konstruk mesin
 _KUNCI_JALUR = {'x': 'X', 'm': 'M', 'm1': 'M1', 'm2': 'M2',
                 'z': 'Z', 'z1': 'Z1', 'z2': 'Z2', 'y': 'Y'}
@@ -449,32 +547,39 @@ def _terapkan_addon(d, addon, skala, seed):
         return
     rng = np.random.default_rng((seed or 7) + 777)
 
-    # ── 1. kolom demografi (nilai checkbox halaman, huruf kecil) ──────
+    # ── 1. kolom demografi baku (dropdown) + khusus tema (19Des26) ────
+    # Satu baris demografi per responden, jumlah persis n, sebaran
+    # berbobot realistis. Berlaku semua mode termasuk Skripsi/Tesis.
     diminta = addon.get('demografi') or []
-    label_demo = []
+    if not isinstance(diminta, list):
+        diminta = []
+    terpilih = []  # (label, kategori, bobot)
     for v in diminta:
-        # ⚠️ COCOK PERSIS (tanpa lower): produksi menolak 'Usia'/'Jenis
-        # Kelamin — hanya 'usia'/'gender'/'pendidikan'/'pekerjaan' yang
-        # diterima (nilai checkbox halaman). Terukur di probe 29Nov26.
-        label = _DEMO_LABEL.get(v) if isinstance(v, str) else None
-        if label and label not in label_demo:
-            label_demo.append(label)
+        kunci = _DEMO_ALIAS.get(v, v) if isinstance(v, str) else None
+        baku = _DEMO_BAKU.get(kunci) if kunci else None
+        if baku and baku[0] not in [t[0] for t in terpilih]:
+            terpilih.append(baku)
+    for nama, kategori in _demo_khusus(addon):
+        if nama in [t[0] for t in terpilih]:
+            continue
+        # Sebaran khusus tema: menurun landai, tidak rata semua.
+        bobot = [0.82 ** i for i in range(len(kategori))]
+        terpilih.append((nama, kategori, bobot))
+    terpilih = terpilih[:_DEMO_MAKS_KOLOM]
+    label_demo = [t[0] for t in terpilih]
+    profil_demo = {}
     if label_demo:
         demo_kolom = {}
-        for label in label_demo:
-            if label == 'Usia':
-                nilai = rng.integers(18, 61, size=n).tolist()
-            elif label == 'Gender':
-                nilai = rng.choice(['Laki-laki', 'Perempuan'],
-                                   size=n).tolist()
-            elif label == 'Pendidikan':
-                nilai = rng.choice(['SMA', 'D3', 'S1', 'S2'],
-                                   size=n).tolist()
-            else:  # Pekerjaan
-                nilai = rng.choice(['Pelajar/Mahasiswa', 'Karyawan Swasta',
-                                    'Wiraswasta', 'PNS', 'Lainnya'],
-                                   size=n).tolist()
+        for label, kategori, bobot in terpilih:
+            p = np.asarray(bobot, dtype=float)
+            p = p / p.sum()
+            nilai = rng.choice(kategori, size=n, p=p).tolist()
             demo_kolom[label] = nilai
+            profil_demo[label] = [
+                {'kategori': kat,
+                 'jumlah': int(nilai.count(kat)),
+                 'persen': round(100.0 * nilai.count(kat) / n, 1)}
+                for kat in kategori]
         data['demografi'] = demo_kolom
         d['kolom'] = label_demo + list(d.get('kolom') or [])
         d['pratinjau'] = [[demo_kolom[lb][i] for lb in label_demo] + baris
@@ -482,6 +587,7 @@ def _terapkan_addon(d, addon, skala, seed):
         d['kolom_pls'] = _header_pls({'kolom': d['kolom'],
                                       'nama_x': d.get('nama_x') or [],
                                       'kode_x': d.get('kode_x') or []})
+    d['_addon_demografi_profil'] = profil_demo
 
     # ── 2. reverse-code: sebagian butir dibalik (skala+1−nilai) ────────
     try:
@@ -1159,9 +1265,11 @@ def _simpul_keduanya(p, h, nm):
         jenis = f'{nm["z"]} hanya memoderasi jalur M→Y'
     else:
         jenis = f'{nm["z"]} tidak memoderasi jalur mana pun'
+    kon = '; '.join(f"{c['nama']}: {_angka_id(c['b'])}" for c in h['kondisional'])
     kalimat = (f'Jalur X→{nm["m"]}: interaksi b={_angka_id(ka["b"])} (p {_p_id(ka["p"])}); '
                f'jalur {nm["m"]}→{nm["y"]}: interaksi b={_angka_id(kb["b"])} '
-               f'(p {_p_id(kb["p"])}).')
+               f'(p {_p_id(kb["p"])}). Pengaruh tak langsung pada tiga '
+               f'tingkat {nm["z"]} — {kon}.')
     return jenis, kalimat
 
 
@@ -1179,9 +1287,10 @@ def _simpul_3jalur(p, h, nm):
         jenis = f'hanya {nm["z2"]} yang memoderasi (jalur M→Y)'
     else:
         jenis = 'tidak ada yang memoderasi'
+    kon = '; '.join(f"{c['nama']}: {_angka_id(c['b'])}" for c in h['kondisional'])
     kalimat = (f'X×{nm["z1"]} → {nm["m"]}: b={_angka_id(ka["b"])} (p {_p_id(ka["p"])}); '
                f'{nm["m"]}×{nm["z2"]} → {nm["y"]}: b={_angka_id(kb["b"])} '
-               f'(p {_p_id(kb["p"])}).')
+               f'(p {_p_id(kb["p"])}). Pengaruh tak langsung — {kon}.')
     return jenis, kalimat
 
 
@@ -1203,7 +1312,10 @@ def _simpul_gabungan(p, h, nm):
                f'{_angka_id(t["b"])} [{_angka_id(t["lo"])}, {_angka_id(t["hi"])}] '
                f'{"(signifikan)" if t["signifikan"] else "(tidak signifikan)"}; '
                f'interaksi {nm["m2"]}×{nm["z"]}: b={_angka_id(kb["b"])} '
-               f'(p {_p_id(kb["p"])}).')
+               f'(p {_p_id(kb["p"])}). Pengaruh tak langsung pada tiga '
+               f'tingkat {nm["z"]} — '
+               + '; '.join(f"{c['nama']}: {_angka_id(c['b'])}"
+                           for c in h['kondisional']) + '.')
     return jenis, kalimat
 
 
@@ -1378,7 +1490,16 @@ VARIAN_JALUR = {
                   {'target': 'Y', 'pred': ['X', 'M', 'Z'],
                    'interaksi': [{'x': 'M', 'z': 'Z'}]}],
     'rantai': [{'nama': 'X→M→Y', 'jalur': ['X', 'M', 'Y']}],
-    'kondisional': [],
+    'kondisional': [
+        {'nama': 'Z rendah (−1 SD)', 'jalur': ['X', 'M', 'Y'],
+         'mod': {('X', 'M'): ('X', 'Z', -1.0),
+                 ('M', 'Y'): ('M', 'Z', -1.0)}},
+        {'nama': 'Z sedang', 'jalur': ['X', 'M', 'Y'],
+         'mod': {('X', 'M'): ('X', 'Z', 0.0),
+                 ('M', 'Y'): ('M', 'Z', 0.0)}},
+        {'nama': 'Z tinggi (+1 SD)', 'jalur': ['X', 'M', 'Y'],
+         'mod': {('X', 'M'): ('X', 'Z', 1.0),
+                 ('M', 'Y'): ('M', 'Z', 1.0)}}],
     'diminta': {('M', 'X'): 'a', ('M', 'Z'): 'az', ('M', 'X×Z'): 'ia',
                 ('Y', 'X'): 'langsung', ('Y', 'M'): 'b', ('Y', 'Z'): 'bz',
                 ('Y', 'M×Z'): 'ib'},
@@ -1404,7 +1525,16 @@ VARIAN_JALUR = {
                   {'target': 'Y', 'pred': ['X', 'M', 'Z2'],
                    'interaksi': [{'x': 'M', 'z': 'Z2'}]}],
     'rantai': [{'nama': 'X→M→Y', 'jalur': ['X', 'M', 'Y']}],
-    'kondisional': [],
+    'kondisional': [
+        {'nama': 'Z1 & Z2 rendah (−1 SD)', 'jalur': ['X', 'M', 'Y'],
+         'mod': {('X', 'M'): ('X', 'Z1', -1.0),
+                 ('M', 'Y'): ('M', 'Z2', -1.0)}},
+        {'nama': 'Z1 & Z2 sedang', 'jalur': ['X', 'M', 'Y'],
+         'mod': {('X', 'M'): ('X', 'Z1', 0.0),
+                 ('M', 'Y'): ('M', 'Z2', 0.0)}},
+        {'nama': 'Z1 & Z2 tinggi (+1 SD)', 'jalur': ['X', 'M', 'Y'],
+         'mod': {('X', 'M'): ('X', 'Z1', 1.0),
+                 ('M', 'Y'): ('M', 'Z2', 1.0)}}],
     'diminta': {('M', 'X'): 'a', ('M', 'Z1'): 'az1', ('M', 'X×Z1'): 'ia',
                 ('Y', 'X'): 'langsung', ('Y', 'M'): 'b', ('Y', 'Z2'): 'bz2',
                 ('Y', 'M×Z2'): 'ib'},
@@ -1429,7 +1559,13 @@ VARIAN_JALUR = {
                   {'target': 'Y', 'pred': ['X', 'M2', 'Z'],
                    'interaksi': [{'x': 'M2', 'z': 'Z'}]}],
     'rantai': [{'nama': 'X→M1→M2→Y', 'jalur': ['X', 'M1', 'M2', 'Y']}],
-    'kondisional': [],
+    'kondisional': [
+        {'nama': 'Z rendah (−1 SD)', 'jalur': ['X', 'M1', 'M2', 'Y'],
+         'mod': {('M2', 'Y'): ('M2', 'Z', -1.0)}},
+        {'nama': 'Z sedang', 'jalur': ['X', 'M1', 'M2', 'Y'],
+         'mod': {('M2', 'Y'): ('M2', 'Z', 0.0)}},
+        {'nama': 'Z tinggi (+1 SD)', 'jalur': ['X', 'M1', 'M2', 'Y'],
+         'mod': {('M2', 'Y'): ('M2', 'Z', 1.0)}}],
     'diminta': {('M1', 'X'): 'a1', ('M2', 'M1'): 'd', ('Y', 'X'): 'langsung',
                 ('Y', 'M2'): 'b2', ('Y', 'Z'): 'bz', ('Y', 'M2×Z'): 'ib'},
     'simpulan': _simpul_gabungan,
@@ -1730,6 +1866,41 @@ def _hasil_umum(model: str, df, spec: dict, p: dict, nama_lb: dict) -> dict:
     for r in h['tak_langsung']:
         for kk, k in spec['roles']:
             r['nama'] = r['nama'].replace(k, nama_lb.get(kk, k))
+    # (15Des26) indeks mediasi termoderasi: nama ramah + arti satu kalimat
+    _label_jenis = {
+        'mediasi-termoderasi': 'Indeks mediasi termoderasi',
+        'mediasi-termoderasi-bersyarat':
+            'Indeks mediasi termoderasi bersyarat',
+        'mediasi-termoderasi-ganda': 'Indeks mediasi termoderasi ganda',
+    }
+    _tingkat = {-1.0: 'rendah (−1 SD)', 0.0: 'sedang',
+                1.0: 'tinggi (+1 SD)'}
+    for ix in h.get('indeks_mediasi') or []:
+        rantai_ramah = ix['rantai']
+        for kk, k in sorted(spec['roles'], key=lambda t: -len(t[1])):
+            rantai_ramah = rantai_ramah.replace(k, nama_lb.get(kk, k))
+        z_ramah = kode_nama.get(ix['moderator'], ix['moderator'])
+        ix['nama'] = (f"{_label_jenis.get(ix['jenis'], ix['jenis'])} · "
+                      f"{rantai_ramah} · penguat {z_ramah}")
+        if ix.get('lain'):
+            ix['nama'] += ' · ' + ', '.join(
+                f"{kode_nama.get(kk2, kk2)} "
+                f"{_tingkat.get(vv, vv)}"
+                for kk2, vv in ix['lain'].items())
+        if ix['jenis'] == 'mediasi-termoderasi':
+            ix['arti'] = (f"Setiap kenaikan 1 SD {z_ramah}, pengaruh tak "
+                          f"langsung berubah sebesar nilai indeks ini. "
+                          f"Signifikan berarti perubahan itu nyata, "
+                          f"bukan kebetulan.")
+        elif ix['jenis'] == 'mediasi-termoderasi-bersyarat':
+            ix['arti'] = (f"Pada tingkat penguat tersebut, setiap "
+                          f"kenaikan 1 SD {z_ramah} mengubah pengaruh "
+                          f"tak langsung sebesar nilai indeks ini.")
+        else:
+            ix['arti'] = ("Indeks ini menguji apakah kekuatan moderasi "
+                          "ikut berubah mengikuti penguat lainnya. "
+                          "Signifikan berarti kedua penguat bekerja "
+                          "bersama, bukan sendiri-sendiri.")
     jenis, kalimat = spec['simpulan'](p, h, nama_lb)
     h['jenis'] = jenis
     h['kalimat'] = kalimat

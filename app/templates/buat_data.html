@@ -78,25 +78,37 @@
   </div>
 </div>
 
-<div id="addon-panel" class="kartu sembunyi" style="margin-bottom:20px;border-left:3px solid var(--utama)">
-  <span class="eyebrow">{{ ikon('puzzle', 13) }} Opsi lanjutan <span id="addon-mode-label" class="samar"></span></span>
+<div id="addon-panel" class="kartu" style="margin-bottom:20px;border-left:3px solid var(--utama)">
+  <span class="eyebrow">{{ ikon('puzzle', 13) }} Opsi lanjutan <span id="addon-mode-label" class="samar">(Skripsi / Tesis)</span></span>
 
-  <div class="medan addon-disertasi addon-scopus" style="margin-top:12px">
+  <div class="medan" style="margin-top:12px">
     <label>{{ ikon('user', 14) }} Kolom demografi responden
-      <span class="petunjuk">usia, gender, pendidikan — otomatis ditambahkan</span></label>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-      <label style="font-size:13px;display:flex;align-items:center;gap:4px">
-        <input type="checkbox" class="addon-demografi" value="usia" checked> Usia</label>
-      <label style="font-size:13px;display:flex;align-items:center;gap:4px">
-        <input type="checkbox" class="addon-demografi" value="gender" checked> Gender</label>
-      <label style="font-size:13px;display:flex;align-items:center;gap:4px">
-        <input type="checkbox" class="addon-demografi" value="pendidikan" checked> Pendidikan</label>
-      <label style="font-size:13px;display:flex;align-items:center;gap:4px">
-        <input type="checkbox" class="addon-demografi" value="pekerjaan"> Pekerjaan</label>
+      <span class="petunjuk">nilai diacak otomatis mengikuti jumlah responden</span></label>
+
+    <div id="demo-section-umum" style="margin-top:10px;border:1px solid var(--garis);border-radius:8px;padding:12px">
+      <strong style="font-size:14px">{{ ikon('users', 14) }} Demografi Umum</strong>
+      <p class="samar" style="font-size:12px;margin:4px 0 0">Kolom baku, pilih dari menu, bisa ditambah dan dikurangi.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <select id="demo-pilih" aria-label="Pilih kolom demografi umum" style="flex:1 1 200px;min-width:0;padding:10px;border:1px solid var(--garis);border-radius:6px;font-size:14px"></select>
+        <button type="button" id="demo-tambah" class="tb tb-sekunder" style="min-height:44px">Tambah Kolom</button>
+      </div>
+      <div id="demo-terpilih" style="display:flex;flex-direction:column;gap:6px;margin-top:8px"></div>
+    </div>
+
+    <div id="demo-section-topik" style="margin-top:12px;border:1px solid var(--garis);border-radius:8px;padding:12px">
+      <strong style="font-size:14px">{{ ikon('puzzle', 14) }} Demografi Sesuai Topik</strong>
+      <p class="samar" style="font-size:12px;margin:4px 0 0">Kolom khusus tema buatan sendiri, misalnya Lama Mengajar atau Frekuensi Kunjungan. Kategorinya pisahkan dengan koma, bisa ditambah dan dikurangi.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <input type="text" id="demo-khusus-nama" maxlength="40" placeholder="Nama kolom, mis. Lama Mengajar" style="flex:1 1 180px;min-width:0;padding:10px;border:1px solid var(--garis);border-radius:6px;font-size:14px">
+        <input type="text" id="demo-khusus-kategori" placeholder="Kategori, mis. Kurang 1 tahun, 1-3 tahun, 4-6 tahun, Lebih 6 tahun" style="flex:2 1 240px;min-width:0;padding:10px;border:1px solid var(--garis);border-radius:6px;font-size:14px">
+        <button type="button" id="demo-khusus-tambah" class="tb tb-sekunder" style="min-height:44px">Tambah Kolom Topik</button>
+      </div>
+      <p id="demo-khusus-pesan" class="samar" style="font-size:12px;margin:6px 0 0"></p>
+      <div id="demo-khusus-terpilih" style="display:flex;flex-direction:column;gap:6px;margin-top:8px"></div>
     </div>
   </div>
 
-  <div class="medan addon-disertasi addon-scopus" style="margin-top:12px">
+  <div class="medan addon-disertasi addon-scopus" style="margin-top:12px;display:none">
     <label>{{ ikon('refresh-cw', 14) }} Reverse-coded items
       <span class="petunjuk">beberapa butir dibalik arahnya — seperti kuesioner asli</span></label>
     <select id="addon-reverse" style="margin-top:6px;padding:6px 10px;border:1px solid var(--garis);border-radius:6px;font-size:13px">
@@ -107,7 +119,7 @@
     </select>
   </div>
 
-  <div class="medan addon-disertasi addon-scopus" style="margin-top:12px">
+  <div class="medan addon-disertasi addon-scopus" style="margin-top:12px;display:none">
     <label>{{ ikon('alert-triangle', 14) }} Outlier / jawaban aneh
       <span class="petunjuk">responden yang jawab asal-asalan — realistis</span></label>
     <select id="addon-outlier" style="margin-top:6px;padding:6px 10px;border:1px solid var(--garis);border-radius:6px;font-size:13px">
@@ -118,7 +130,7 @@
     </select>
   </div>
 
-  <div class="medan addon-scopus" style="margin-top:12px">
+  <div class="medan addon-scopus" style="margin-top:12px;display:none">
     <label>{{ ikon('shield-check', 14) }} Quality gate ketat
       <span class="petunjuk">data dicek: normalitas, multikolinearitas, reliabilitas minimum</span></label>
     <div style="margin-top:6px;font-size:13px;color:var(--teks-samar)">
@@ -606,44 +618,121 @@ document.querySelectorAll('.mode-card').forEach(card => {
   card.addEventListener('click', () => {
     const mode = card.dataset.mode;
     window.MODE_PENELITIAN = mode;
-    // Update visual kartu
     document.querySelectorAll('.mode-card').forEach(c => {
       c.classList.remove('aktif');
       c.style.borderColor = 'transparent';
     });
     card.classList.add('aktif');
     card.style.borderColor = 'var(--utama)';
-    // Tampilkan/sembunyikan panel addon
+    // Panel addon tampil di SEMUA mode (19Des26): demografi untuk semua,
+    // reverse/outlier hanya Disertasi/Scopus, quality gate hanya Scopus.
     const panel = el('addon-panel');
     const label = el('addon-mode-label');
-    if (mode === 'skripsi') {
-      panel.classList.add('sembunyi');
-    } else {
-      panel.classList.remove('sembunyi');
-      label.textContent = mode === 'disertasi' ? '(Disertasi / S3)' : '(Jurnal Scopus)';
-      // Field bersama (demografi/reverse/outlier) tampil di keduanya;
-      // field khusus Scopus (quality gate) hanya di Scopus.
-      panel.querySelectorAll('.addon-disertasi').forEach(d => {
-        d.style.display = (mode === 'disertasi' || mode === 'scopus') ? '' : 'none';
-      });
-      panel.querySelectorAll('.addon-scopus:not(.addon-disertasi)').forEach(d => {
-        d.style.display = mode === 'scopus' ? '' : 'none';
-      });
-    }
+    panel.classList.remove('sembunyi');
+    label.textContent = mode === 'skripsi' ? '(Skripsi / Tesis)'
+      : mode === 'disertasi' ? '(Disertasi / S3)' : '(Jurnal Scopus)';
+    panel.querySelectorAll('.addon-disertasi').forEach(d => {
+      d.style.display = (mode === 'disertasi' || mode === 'scopus') ? '' : 'none';
+    });
+    panel.querySelectorAll('.addon-scopus:not(.addon-disertasi)').forEach(d => {
+      d.style.display = mode === 'scopus' ? '' : 'none';
+    });
   });
 });
 
-// Kumpulkan addon settings saat buat data
+/* ══ DEMOGRAFI BAKU + KHUSUS TEMA (19Des26, perintah Bos) ══
+   Dipilih dari dropdown, bisa ditambah/dikurangi. Kategori di sini
+   hanya untuk petunjuk tampil; mesin server yang mengacak nilainya. */
+const DEMO_BAKU = [
+  ['jenis_kelamin', 'Jenis Kelamin', 'Laki-laki, Perempuan'],
+  ['usia', 'Usia', 'Di bawah 25, 25-34, 35-44, 45-54, 55 ke atas'],
+  ['pendidikan', 'Pendidikan Terakhir', 'SD, SMP, SMA, Diploma, Sarjana, Pascasarjana'],
+  ['pekerjaan', 'Pekerjaan', 'Pelajar/Mahasiswa, Karyawan Swasta, Pegawai Negeri, Wiraswasta, Ibu Rumah Tangga, Lainnya'],
+  ['jenis_usaha', 'Jenis Usaha', 'Kuliner, Fesyen, Kerajinan, Ritel, Jasa, Manufaktur Ringan, Lainnya'],
+  ['lama_usaha', 'Lama Usaha', 'Kurang 1 tahun, 1-3, 4-6, 7-10, lebih 10 tahun'],
+  ['jumlah_karyawan', 'Jumlah Karyawan', '1-4, 5-9, 10-19, 20-49, 50 ke atas'],
+  ['omzet', 'Omzet per Bulan', 'Kurang Rp10 juta, Rp10-25, Rp25-50, Rp50-100, Rp100 juta ke atas'],
+  ['kecamatan', 'Kecamatan', 'Kecamatan Kota Bekasi'],
+  ['kanal_digital', 'Kanal Digital', 'Media Sosial, Marketplace, WhatsApp Business, Aplikasi Pesan Antar, Situs Web, Belum Memakai'],
+];
+const DEMO_TERPIILIH = ['jenis_kelamin', 'usia', 'pendidikan'];
+const DEMO_KHUSUS = [];  // [{nama, kategori:[...]}]
+
+function renderDemografi() {
+  const pilih = el('demo-pilih');
+  const wadah = el('demo-terpilih');
+  if (!pilih || !wadah) return;
+  pilih.innerHTML = DEMO_BAKU
+    .filter(([k]) => !DEMO_TERPIILIH.includes(k))
+    .map(([k, label]) => '<option value="' + k + '">' + aman(label) + '<\/option>')
+    .join('') || '<option value="">Semua kolom baku sudah terpilih<\/option>';
+  el('demo-tambah').disabled = !pilih.value;
+  let html = '';
+  DEMO_TERPIILIH.forEach(k => {
+    const baku = DEMO_BAKU.find(([kk]) => kk === k);
+    html += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--garis);border-radius:6px;padding:6px 10px">'
+      + '<strong style="font-size:13px">' + aman(baku[1]) + '<\/strong>'
+      + '<span class="samar" style="font-size:12px;flex:1;min-width:140px">' + aman(baku[2]) + '<\/span>'
+      + '<button type="button" class="tb tb-sekunder demo-hapus" data-kunci="' + k + '" style="min-height:36px">Hapus<\/button><\/div>';
+  });
+  wadah.innerHTML = html || '<p class="samar" style="font-size:12px;margin:0">Belum ada kolom demografi umum terpilih.<\/p>';
+  wadah.querySelectorAll('.demo-hapus').forEach(b => b.addEventListener('click', () => {
+    const i = DEMO_TERPIILIH.indexOf(b.dataset.kunci);
+    if (i >= 0) DEMO_TERPIILIH.splice(i, 1);
+    renderDemografi();
+  }));
+  const wadahKhusus = el('demo-khusus-terpilih');
+  if (wadahKhusus) {
+    let htmlKhusus = '';
+    DEMO_KHUSUS.forEach((kh, i) => {
+      htmlKhusus += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--garis);border-radius:6px;padding:6px 10px">'
+        + '<strong style="font-size:13px">' + aman(kh.nama) + '<\/strong>'
+        + '<span class="samar" style="font-size:12px;flex:1;min-width:140px">' + aman(kh.kategori.join(', ')) + '<\/span>'
+        + '<button type="button" class="tb tb-sekunder demo-khusus-hapus" data-idx="' + i + '" style="min-height:36px">Hapus<\/button><\/div>';
+    });
+    wadahKhusus.innerHTML = htmlKhusus || '<p class="samar" style="font-size:12px;margin:0">Belum ada kolom demografi sesuai topik.<\/p>';
+    wadahKhusus.querySelectorAll('.demo-khusus-hapus').forEach(b => b.addEventListener('click', () => {
+      DEMO_KHUSUS.splice(parseInt(b.dataset.idx, 10), 1);
+      renderDemografi();
+    }));
+  }
+}
+el('demo-tambah')?.addEventListener('click', () => {
+  const k = el('demo-pilih').value;
+  if (k && !DEMO_TERPIILIH.includes(k)) DEMO_TERPIILIH.push(k);
+  renderDemografi();
+});
+el('demo-khusus-tambah')?.addEventListener('click', () => {
+  const pesan = el('demo-khusus-pesan');
+  const nama = (el('demo-khusus-nama').value || '').trim();
+  const kategori = (el('demo-khusus-kategori').value || '')
+    .split(',').map(x => x.trim()).filter(Boolean);
+  if (!nama) { pesan.textContent = 'Isi nama kolom dulu.'; return; }
+  if (kategori.length < 2) { pesan.textContent = 'Kategori minimal dua, pisahkan dengan koma.'; return; }
+  if (DEMO_KHUSUS.length >= 5) { pesan.textContent = 'Kolom khusus paling banyak lima.'; return; }
+  if (DEMO_BAKU.some(([, label]) => label.toLowerCase() === nama.toLowerCase())
+      || DEMO_KHUSUS.some(kh => kh.nama.toLowerCase() === nama.toLowerCase())) {
+    pesan.textContent = 'Nama kolom itu sudah dipakai.'; return;
+  }
+  DEMO_KHUSUS.push({nama: nama, kategori: kategori});
+  el('demo-khusus-nama').value = '';
+  el('demo-khusus-kategori').value = '';
+  pesan.textContent = 'Kolom khusus ' + nama + ' ditambahkan.';
+  renderDemografi();
+});
+renderDemografi();
+
+// Kumpulkan addon settings saat buat data (semua mode, 19Des26)
 function kumpulkanAddon() {
   const mode = window.MODE_PENELITIAN || 'skripsi';
-  if (mode === 'skripsi') return null;
-  const demografi = [];
-  document.querySelectorAll('.addon-demografi:checked').forEach(cb => demografi.push(cb.value));
+  const adaDemo = DEMO_TERPIILIH.length || DEMO_KHUSUS.length;
+  if (mode === 'skripsi' && !adaDemo) return null;
   return {
     mode: mode,
-    demografi: demografi.length ? demografi : null,
-    reverse_pct: parseInt(el('addon-reverse')?.value || '0', 10),
-    outlier_pct: parseInt(el('addon-outlier')?.value || '0', 10),
+    demografi: DEMO_TERPIILIH.length ? [...DEMO_TERPIILIH] : null,
+    demografi_khusus: DEMO_KHUSUS.length ? DEMO_KHUSUS : null,
+    reverse_pct: mode === 'skripsi' ? 0 : parseInt(el('addon-reverse')?.value || '0', 10),
+    outlier_pct: mode === 'skripsi' ? 0 : parseInt(el('addon-outlier')?.value || '0', 10),
     quality_gate: mode === 'scopus',
   };
 }
@@ -651,14 +740,26 @@ function kumpulkanAddon() {
 // FIX 9Nov26: Render info addon mode penelitian di hasil
 function _renderAddonInfo(d) {
   const mode = d._addon_mode;
-  if (!mode || mode === 'skripsi') return '';
+  if (!mode) return '';
   let html = '<div class="kartu" style="margin-top:16px;border-left:3px solid var(--utama)">';
-  const label = mode === 'disertasi' ? '🎓 Disertasi / S3' : '🏆 Jurnal Scopus';
+  const label = mode === 'skripsi' ? '📚 Skripsi / Tesis'
+    : mode === 'disertasi' ? '🎓 Disertasi / S3' : '🏆 Jurnal Scopus';
   html += '<span class="eyebrow">' + label + ' — Addon aktif<\/span>';
-  // Demografi
+  // Demografi + tabel profil responden
   if (d._addon_demografi && d._addon_demografi.length) {
     html += '<p style="font-size:13px;margin:8px 0 0">✅ Kolom demografi ditambahkan: <strong>' +
             aman(d._addon_demografi.join(', ')) + '<\/strong><\/p>';
+    const profil = d._addon_demografi_profil || {};
+    Object.keys(profil).forEach(nama => {
+      html += '<p style="font-size:13px;margin:10px 0 4px"><strong>Profil ' + aman(nama) + '<\/strong><\/p>';
+      html += '<table style="width:100%;font-size:12px;border-collapse:collapse">';
+      profil[nama].forEach(b => {
+        html += '<tr><td style="padding:2px 4px">' + aman(b.kategori) + '<\/td>'
+          + '<td class="angka" style="padding:2px 4px">' + b.jumlah + '<\/td>'
+          + '<td class="angka" style="padding:2px 4px">' + String(b.persen).replace('.', ',') + '%<\/td><\/tr>';
+      });
+      html += '<\/table>';
+    });
   }
   // Reverse
   if (d._reverse_cols && d._reverse_cols.length) {
@@ -4492,6 +4593,28 @@ function gambarHasilUmum(d) {
       seberapa besar pengaruh tak langsung saat penguatnya rendah / sedang / tinggi.<\/p>
     <\/div>` : '';
 
+  // (15Des26) kartu indeks mediasi termoderasi (ala SmartPLS 4.1.2.4):
+  // uji resmi tersendiri, tepat di bawah tabel pengaruh bersyarat.
+  const kotakIndeks = (h.indeks_mediasi && h.indeks_mediasi.length)
+    ? `<div class="kartu">
+      <span class="eyebrow">Indeks Mediasi Termoderasi<\/span>
+      ${(h.indeks_mediasi || []).map(ix => `
+        <div style="margin:10px 0">
+          <div style="display:flex;gap:10px 14px;align-items:baseline;flex-wrap:wrap">
+            <div class="samar" style="flex:1 1 180px;min-width:0">${aman(ix.nama)}<\/div>
+            <div style="font-size:17px"><strong>${fmtKoma(ix.b)}<\/strong><\/div>
+            <div class="samar" style="font-size:12.5px">selang bootstrap 95% [${fmtKoma(ix.lo)}, ${fmtKoma(ix.hi)}]<\/div>
+            <div>${ix.signifikan
+              ? '<span class="pita pita-hijau">Signifikan<\/span>'
+              : '<span class="pita pita-merah">Tidak signifikan<\/span>'}<\/div>
+          <\/div>
+          <p class="samar" style="font-size:12px;margin:4px 0 0">${aman(ix.arti || '')}<\/p>
+        <\/div>`).join('')}
+      <p class="samar" style="font-size:12px;margin:6px 0 0">Indeks signifikan
+      bila selang bootstrap-nya tidak memuat nol. Angka inilah yang dilaporkan
+      di Bab IV untuk membuktikan mediasi benar-benar berubah mengikuti penguat.<\/p>
+    <\/div>` : '';
+
   // (30Nov26) X jamak: satu blok lengkap per X di ATAS tabel gabungan.
   const kartuPerX = (h.per_x && h.per_x.length)
     ? h.per_x.map((px, i) => kartuPerXMediasi(px, d, i)).join('')
@@ -4501,6 +4624,7 @@ function gambarHasilUmum(d) {
   ${kartuPersamaan}
   ${kotakTakLangsung}
   ${kotakKondisional}
+  ${kotakIndeks}
 
   <div class="catatan">
     ${ikonKecil('info', 16)}
